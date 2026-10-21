@@ -1,7 +1,7 @@
 -- 000017: WORKSPACE-RP knowledge-store logs (W8: a Vector source for the new
 -- service). Vector's journald source tails the workspace-rp.service unit and
 -- writes structured rows here as vector_rw. One table for every RP process
--- log (PostgreSQL and the postgres-exporter); the service column separates
+-- log (PostgreSQL and the postgres-exporter). The service column separates
 -- them. Idempotent: safe on fresh volumes and via `make ch-migrate`.
 
 CREATE TABLE IF NOT EXISTS llm_gateway.service_log
