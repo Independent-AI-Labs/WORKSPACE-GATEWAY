@@ -1,5 +1,6 @@
 {
   "title": "Gateway Cost Leaderboard",
+  "description": "Top clients and models by billed spend and token volume.",
   "uid": "gateway-cost-leaderboard",
   "tags": [
     "gateway",
@@ -152,7 +153,7 @@
         },
         "maxPerRow": 3
       },
-      "description": "Top tiles by spend in range. Tile value is exact currency ($, 2 decimals, never abbreviated); name carries rank, entity and compact token volume (B/M/K)."
+      "description": "Top 3 by billed spend in the selected range. The tile value is exact dollars, 2 decimals. The name carries the rank, the entity, and token volume abbreviated B/M/K."
     },
     {
       "id": 21,
@@ -230,7 +231,7 @@
         },
         "maxPerRow": 3
       },
-      "description": "Top tiles by spend in range. Tile value is exact currency ($, 2 decimals, never abbreviated); name carries rank, entity and compact token volume (B/M/K)."
+      "description": "Top 3 by billed spend in the selected range. The tile value is exact dollars, 2 decimals. The name carries the rank, the entity, and token volume abbreviated B/M/K."
     },
     {
       "id": 22,
@@ -308,7 +309,7 @@
         },
         "maxPerRow": 4
       },
-      "description": "Ranks 4-10 by spend in range (the podium above shows the top 3). Tile value is exact currency ($, 2 decimals, never abbreviated); name carries rank, entity and compact token volume (B/M/K)."
+      "description": "Ranks 4 to 10 by billed spend in the selected range; the top 3 sit in the tiles above. The tile value is exact dollars, 2 decimals. The name carries the rank, the entity, and token volume abbreviated B/M/K."
     },
     {
       "id": 23,
@@ -386,7 +387,7 @@
         },
         "maxPerRow": 4
       },
-      "description": "Ranks 4-10 by spend in range (the podium above shows the top 3). Tile value is exact currency ($, 2 decimals, never abbreviated); name carries rank, entity and compact token volume (B/M/K)."
+      "description": "Ranks 4 to 10 by billed spend in the selected range; the top 3 sit in the tiles above. The tile value is exact dollars, 2 decimals. The name carries the rank, the entity, and token volume abbreviated B/M/K."
     }
   ],
   "annotations": {

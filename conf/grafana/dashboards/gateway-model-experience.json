@@ -1,5 +1,6 @@
 {
   "title": "Gateway Model Experience",
+  "description": "How useful each model is to you, scored from your own reactions.",
   "uid": "gateway-model-experience",
   "tags": [
     "gateway",
@@ -78,7 +79,7 @@
         "name": "include_local",
         "type": "custom",
         "label": "Local models",
-        "description": "Include models served from local/non-vendor infra (conf/providers local: true, synced to llm_gateway.model_registry)",
+        "description": "Include models served from local or non-vendor infrastructure.",
         "query": "include : yes, exclude : no",
         "current": {
           "selected": true,
@@ -108,7 +109,7 @@
     {
       "id": 47,
       "title": "Score Cards (hover for decomposition)",
-      "description": "The Overall Score as flat cards: score headline, verdict-colored accent (good >= 70, mixed 40-69, poor < 40), PAI and request count underneath. Hover a card for the full scorecard row: each rate with its index, PAI, friction context. Rendered by the Business Text panel (grafana/business-text, Apache-2.0, preinstalled via GF_PLUGINS_PREINSTALL -- bare IDs only, the env var has no version-pin syntax) from the same score-family query as p40/p41 -- one query, no hub or synthetic edges. Template HTML passes Grafana's DOMPurify sanitizer; disable_sanitize_html remains false. Same >=30-request gate and Local models toggle. Behavioral heuristic built from your reactions, not a benchmark.",
+      "description": "Overall Score as one flat card per model. Each card shows the model, a verdict-colored score number (70+ good, 40-69 mixed, below 40 poor), PAI, and request count. Hover a card for the full breakdown: every component rate with its index, PAI, and friction. Overall = 100 * sqrt(PAI * Reliability). PAI (Prompt Adherence Index) = 100 * (rejection_idx * switching_idx * cancels_idx)^(1/3). Reliability = abort_idx. Each index = clamp(1 - rate/goalpost, 0.05, 1): goalposts are 50% follow-up rejection, 100% switching away mid-session, 5% cancels, and 5% provider aborts for Reliability. A factor with no data counts 0.5. Models need at least 30 scored requests. Friction is context. Heuristic built from your reactions.",
       "type": "marcusolsson-dynamictext-panel",
       "datasource": {
         "uid": "clickhouse",
@@ -133,7 +134,7 @@
         "overrides": []
       },
       "options": {
-        "content": "<div class='gw-intro'>\n<div class='gw-intro-h'>How to read this dashboard</div>\n<div class='gw-intro-b'>Each card is one model. Overall is a 0-100 score built from your own reactions, and only models with 30+ requests are scored.<ul class='gw-intro-l'><li><b>PAI (Prompt Adherence Index)</b>: your follow-up rejections, sessions you abandoned, and cancels.</li><li><b>Reliability</b>: provider aborts.</li></ul>Overall = 100 * sqrt(PAI * Reliability), so a weak factor cannot be hidden by a strong one. Bands: 70+ good, 40-69 mixed, below 40 poor. <b>Hover a card</b> for the full breakdown; the panels below cover session depth, friction, and the exact rejection and guard reasons. This is a behavioural heuristic, not a benchmark.</div>\n</div>\n<div class='gw-cards'>\n{{#each data}}\n<div class='gw-card gw-{{verdict}}'>\n<div class='gw-score'>{{score}}</div>\n<div class='gw-name'>{{model}}</div>\n<div class='gw-sub'>PAI {{pai}} &middot; {{reqs}} requests</div>\n<div class='gw-pop'>\n<div class='gw-pop-h'>{{model}} &middot; Overall {{score}}</div>\n<div class='gw-pop-sub'>Overall = 100 * sqrt(PAI * Reliability)</div>\n<table class='gw-pop-t'>\n<tr><td>PAI (adherence)</td><td>{{pai}}</td></tr>\n<tr><td>Your rejections</td><td>{{rej}}</td></tr>\n<tr><td>Switched away</td><td>{{sw}}</td></tr>\n<tr><td>Your cancels</td><td>{{canc}}</td></tr>\n<tr><td>Provider aborts</td><td>{{ab}}</td></tr>\n<tr><td>Friction /100</td><td>{{fric}}</td></tr>\n</table>\n<div class='gw-pop-foot'>Index 1 = best; friction is context.</div>\n</div>\n</div>\n{{/each}}\n</div>",
+        "content": "<div class='gw-intro'>\n<div class='gw-intro-h'>How to read this dashboard</div>\n<div class='gw-intro-b'>Each card is one model, scored only from at least 30 requests. Overall = 100 * sqrt(PAI * Reliability), a geometric mean.<ul class='gw-intro-l'><li><b>PAI (Prompt Adherence Index)</b> = geometric mean of three indices: your follow-up rejections (goalpost 50%), sessions where you switched away mid-session (100%), and cancels (5%).</li><li><b>Reliability</b> = provider aborts (goalpost 5%).</li><li>Each index = clamp(1 - rate/goalpost, 0.05, 1); a factor with no data counts 0.5.</li></ul>Bands: 70+ good, 40-69 mixed, below 40 poor. <b>Hover a card</b> for the full breakdown. Friction and speed are context; the panels below cover session depth, friction, and the exact rejection and guard reasons. Heuristic built from your reactions.</div>\n</div>\n<div class='gw-cards'>\n{{#each data}}\n<div class='gw-card gw-{{verdict}}'>\n<div class='gw-score'>{{score}}</div>\n<div class='gw-name'>{{model}}</div>\n<div class='gw-sub'>PAI {{pai}} &middot; {{reqs}} requests</div>\n<div class='gw-pop'>\n<div class='gw-pop-h'>{{model}} &middot; Overall {{score}}</div>\n<div class='gw-pop-sub'>Overall = 100 * sqrt(PAI * Reliability)</div>\n<table class='gw-pop-t'>\n<tr><td>PAI (adherence)</td><td>{{pai}}</td></tr>\n<tr><td>Your rejections</td><td>{{rej}}</td></tr>\n<tr><td>Switched away</td><td>{{sw}}</td></tr>\n<tr><td>Your cancels</td><td>{{canc}}</td></tr>\n<tr><td>Provider aborts</td><td>{{ab}}</td></tr>\n<tr><td>Friction (context)</td><td>{{fric}}</td></tr>\n</table>\n<div class='gw-pop-foot'>Each rate shows rate% (idx 0.05-1, 1 = best).</div>\n</div>\n</div>\n{{/each}}\n</div>",
         "defaultContent": "No models with at least 30 requests in the selected range.",
         "renderMode": "allRows",
         "wrap": true,
@@ -145,7 +146,7 @@
           "styles"
         ],
         "helpers": "",
-        "styles": "& {\n.gw-intro { width: 100%; margin-bottom: 12px; padding: 12px 16px; border: 1px solid var(--grafana-border-color-weak, rgba(128, 128, 128, 0.35)); border-radius: 8px; }\n.gw-intro-h { font-size: 14px; font-weight: 600; margin-bottom: 4px; }\n.gw-intro-b { font-size: 12px; line-height: 1.5; opacity: 0.85; }\n.gw-intro-l { margin: 6px 0; padding-left: 18px; }\n.gw-intro-l li { margin: 2px 0; }\n.gw-cards { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; }\n.gw-card { position: relative; width: 244px; min-height: 205px; padding: 16px 18px 14px; border: 1px solid var(--grafana-border-color-weak, rgba(128, 128, 128, 0.35)); border-radius: 8px; background: var(--grafana-background-secondary, transparent); }\n.gw-score { font-size: 32px; font-weight: 600; line-height: 1.1; letter-spacing: -0.5px; }\n.gw-good .gw-score { color: #70c1b3; }\n.gw-mixed .gw-score { color: #ffe066; }\n.gw-poor .gw-score { color: #f25f5c; }\n.gw-name { margin-top: 8px; font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.gw-sub { margin-top: 2px; font-size: 12px; opacity: 0.65; }\n.gw-pop { display: none; position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 10; padding: 10px 14px; border-radius: 7px; background: var(--grafana-background-primary, #161616); overflow: hidden; }\nbody.theme-light & .gw-pop { background: #ffffff; }\n.gw-card:hover .gw-pop { display: block; }\n.gw-pop-h { font-size: 12px; font-weight: 600; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.gw-pop-t { width: 100%; border-collapse: collapse; }\n.gw-pop-t td { padding: 1px 0; font-size: 11px; line-height: 1.4; }\n.gw-pop-t td:first-child { opacity: 0.65; padding-right: 10px; white-space: nowrap; }\n.gw-pop-t td:last-child { text-align: right; }\n.gw-pop-sub { font-size: 11px; opacity: 0.75; margin-bottom: 6px; }\n.gw-pop-foot { margin-top: 6px; font-size: 10px; line-height: 1.4; opacity: 0.65; }\n}",
+        "styles": "& {\n.gw-intro { width: 100%; margin-bottom: 12px; padding: 12px 16px; border: 1px solid var(--grafana-border-color-weak, rgba(128, 128, 128, 0.35)); border-radius: 8px; }\n.gw-intro-h { font-size: 14px; font-weight: 600; margin-bottom: 4px; }\n.gw-intro-b { font-size: 12px; line-height: 1.5; opacity: 0.85; }\n.gw-intro-l { margin: 6px 0; padding-left: 18px; }\n.gw-intro-l li { margin: 2px 0; }\n.gw-cards { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; }\n.gw-card { position: relative; width: 260px; min-height: 212px; padding: 16px 18px 14px; border: 1px solid var(--grafana-border-color-weak, rgba(128, 128, 128, 0.35)); border-radius: 8px; background: var(--grafana-background-secondary, transparent); }\n.gw-score { font-size: 32px; font-weight: 600; line-height: 1.1; letter-spacing: -0.5px; }\n.gw-good .gw-score { color: #70c1b3; }\n.gw-mixed .gw-score { color: #ffe066; }\n.gw-poor .gw-score { color: #f25f5c; }\n.gw-name { margin-top: 8px; font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.gw-sub { margin-top: 2px; font-size: 12px; opacity: 0.65; }\n.gw-pop { display: none; position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 10; padding: 10px 14px; border-radius: 7px; background: var(--grafana-background-primary, #161616); overflow: hidden; }\nbody.theme-light & .gw-pop { background: #ffffff; }\n.gw-card:hover .gw-pop { display: block; }\n.gw-pop-h { font-size: 12px; font-weight: 600; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.gw-pop-t { width: 100%; border-collapse: collapse; }\n.gw-pop-t td { padding: 1px 0; font-size: 11px; line-height: 1.4; }\n.gw-pop-t td:first-child { opacity: 0.65; padding-right: 10px; white-space: nowrap; }\n.gw-pop-t td:last-child { text-align: right; white-space: nowrap; }\n.gw-pop-sub { font-size: 11px; opacity: 0.75; margin-bottom: 6px; }\n.gw-pop-foot { margin-top: 6px; font-size: 10px; line-height: 1.4; opacity: 0.65; }\n}",
         "status": "",
         "externalStyles": [],
         "afterRender": "",
@@ -155,7 +156,7 @@
     {
       "id": 40,
       "title": "Overall Score (adherence x reliability, geometric)",
-      "description": "Overall = sqrt(Adherence x Reliability), multiplied geometrically so one good factor cannot buy back a bad one. Adherence combines three rates measured on your own follow-up messages: follow-up rejection (goalpost 50%), switching away mid-session (100%) and client cancels (5%); Reliability covers provider aborts (5%). A measured factor that hits its goalpost floors at 0.05 instead of zeroing the whole score; a factor with no data counts neutral (0.5). Local models (llamafile etc.) can be hidden with the Local models toggle. Based on >= 30 requests per model. This is a behavioral heuristic built from your reactions, not a benchmark.",
+      "description": "Overall = 100 * sqrt(PAI * Reliability), a geometric mean. PAI (Prompt Adherence Index) is the geometric mean of three goalpost-standardized rates measured on your own messages: follow-up rejection (goalpost 50%), switching away mid-session (100%), and client cancels (5%). Reliability covers provider aborts (goalpost 5%). Each index = clamp(1 - rate/goalpost, 0.05, 1); a measured factor floors at 0.05, and a factor with no data counts 0.5. Local models can be hidden with the Local models toggle. Scored from at least 30 requests per model. Heuristic built from your reactions.",
       "type": "bargauge",
       "datasource": {
         "uid": "clickhouse",
@@ -217,7 +218,7 @@
     {
       "id": 37,
       "title": "Session Depth by Model (avg messages/session)",
-      "description": "Average conversation turns per session, per model. Deeper sessions usually mean you kept working with the model instead of giving up on it, so this is a soft acceptance proxy. Migrated history is included (one row per assistant generation).",
+      "description": "Average conversation turns per session, per model. Includes migrated history, one row per assistant generation.",
       "type": "bargauge",
       "datasource": {
         "uid": "clickhouse",
@@ -281,7 +282,7 @@
     {
       "id": 42,
       "title": "Friction Rate (per 100 requests, per day, stacked)",
-      "description": "How often tool actions hit friction, per 100 requests: guard-blocked commands, tool calls you rejected by hand, and calls denied by your own rules. Rates are daily and volume-weighted (a day's friction events divided by that day's requests), stacked by class so the stack top is your total friction per 100 requests and the bands show which kind dominates. Days with under 5 requests are hidden. These counts are a lower bound: a rejection can end a turn without producing another logged request.",
+      "description": "Friction per 100 requests, the sum of guard-blocked commands, tool calls you rejected by hand, and calls denied by your own rules. Rates are daily and volume-weighted (a day's friction events divided by that day's requests) and stacked by class; the stack top is total friction per 100 requests. Days with fewer than 5 requests are hidden. Counts are a lower bound.",
       "type": "timeseries",
       "datasource": {
         "uid": "clickhouse",
@@ -381,7 +382,7 @@
     {
       "id": 34,
       "title": "Top User Rejection Strings (censored)",
-      "description": "The exact words that fired rejection detection, ranked by how often they occurred. Profanity is censored to first/last letter; frustration phrases are shown as written. Every occurrence counts, so one ranting session can dominate a term.",
+      "description": "The exact words that fired rejection detection, ranked by how often they occurred. Profanity is censored to first/last letter; frustration phrases are shown as written. Every occurrence counts.",
       "type": "table",
       "datasource": {
         "uid": "clickhouse",
@@ -412,7 +413,7 @@
     {
       "id": 43,
       "title": "Top Guard Rules (ranked by blocked occurrences)",
-      "description": "Which shell-guard rules fire most often, extracted from BLOCKED markers in stored conversations. If a rule you actually need keeps appearing here, consider narrowing it. Models with under 100 responses are excluded.",
+      "description": "Which shell-guard rules fire most often. Models with fewer than 100 responses are excluded.",
       "type": "table",
       "datasource": {
         "uid": "clickhouse",

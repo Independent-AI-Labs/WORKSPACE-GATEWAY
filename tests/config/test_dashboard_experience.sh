@@ -104,12 +104,8 @@ printf '%s' "$P40_STEPS" | grep -q '"value":40' && printf '%s' "$P40_STEPS" | gr
 P40_DESC=$(jq -r '[.panels[]|select(.id==40)][0].description' "$F")
 printf '%s' "$P40_DESC" | grep -qi 'heuristic' && { echo "[PASS] $LABEL: p40 carries behavioral-heuristic annotation"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p40 missing heuristic annotation"; fail=$((fail+1)); }
 
-# Score cards (p47, 2026-09-19): Business Text panel (grafana/business-text,
-# Apache-2.0, community-signed, preinstalled via GF_PLUGINS_PREINSTALL --
-# test_compose.sh asserts presence; bare IDs only, the env var has no
-# version-pin syntax). Flat HTML cards from the score-family
-# query; CSS-only hover popover carries the full decomposition. Template HTML
-# passes Grafana's DOMPurify sanitizer; disable_sanitize_html stays false.
+# Score cards (p47): flat HTML cards from the score-family query; a
+# CSS-only hover popover carries the full decomposition.
 P47_TYPE=$(jq -r '[.panels[]|select(.id==47)][0].type // "missing"' "$F")
 assert_eq "$LABEL: p47 is a Business Text panel" "marcusolsson-dynamictext-panel" "$P47_TYPE"
 P47_CONTENT=$(jq -r '[.panels[]|select(.id==47)][0].options.content' "$F")
@@ -121,7 +117,9 @@ printf '%s' "$P47_CONTENT" | grep -qF '{{rej}}' && printf '%s' "$P47_CONTENT" | 
 printf '%s' "$P47_STYLES" | grep -qF '.gw-card:hover .gw-pop' && printf '%s' "$P47_STYLES" | grep -qF '.gw-pop { display: none' && { echo "[PASS] $LABEL: p47 popover is CSS-only (hidden until hover)"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p47 hover CSS missing"; fail=$((fail+1)); }
 printf '%s' "$P47_STYLES" | grep -qF 'body.theme-light & .gw-pop' && { echo "[PASS] $LABEL: p47 hover popover has a white-theme background"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p47 hover popover lacks a white-theme override"; fail=$((fail+1)); }
 printf '%s' "$P47_CONTENT" | grep -qF 'gw-intro' && printf '%s' "$P47_CONTENT" | grep -qF 'How to read this dashboard' && printf '%s' "$P47_CONTENT" | grep -qF 'Prompt Adherence Index' && { echo "[PASS] $LABEL: p47 leads with a how-to-read explanation card"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p47 explanation card missing"; fail=$((fail+1)); }
-printf '%s' "$P47_CONTENT" | grep -qF 'PAI (adherence)' && printf '%s' "$P47_CONTENT" | grep -qF 'Overall = 100 * sqrt(PAI * Reliability)' && printf '%s' "$P47_CONTENT" | grep -qF 'Index 1 = best' && { echo "[PASS] $LABEL: p47 hover popover labels and formula are self-explanatory"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p47 popover labels/formula missing"; fail=$((fail+1)); }
+printf '%s' "$P47_CONTENT" | grep -qF 'PAI (adherence)' && printf '%s' "$P47_CONTENT" | grep -qF 'Overall = 100 * sqrt(PAI * Reliability)' && printf '%s' "$P47_CONTENT" | grep -qF '1 = best' && { echo "[PASS] $LABEL: p47 hover popover labels and formula are self-explanatory"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p47 popover labels/formula missing"; fail=$((fail+1)); }
+P47_DESC=$(jq -r '[.panels[]|select(.id==47)][0].description' "$F")
+printf '%s' "$P47_DESC" | grep -qF 'Overall = 100 * sqrt(PAI * Reliability)' && printf '%s' "$P47_DESC" | grep -qF 'Reliability = abort_idx' && printf '%s' "$P47_DESC" | grep -qF 'clamp(1 - rate/goalpost, 0.05, 1)' && ! printf '%s' "$P47_DESC" | grep -qE 'GF_PLUGINS_PREINSTALL|DOMPurify|disable_sanitize_html' && { echo "[PASS] $LABEL: p47 description states the methodology and no setup trivia"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p47 description missing methodology or carries setup trivia"; fail=$((fail+1)); }
 ! printf '%s' "$P47_STYLES" | grep -qE 'border-(top|left): 3px' && { echo "[PASS] $LABEL: p47 uses plain borders (no per-verdict colored accents)"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p47 still has colored border accents"; fail=$((fail+1)); }
 P47_SQL=$(jq -r '[.panels[]|select(.id==47)][0].targets[0].rawSql' "$F")
 printf '%s' "$P47_SQL" | grep -qF 'model_registry' && printf '%s' "$P47_SQL" | grep -qF "'\${include_local}'" && printf '%s' "$P47_SQL" | grep -q 'reqs >= 30' && { echo "[PASS] $LABEL: p47 honours include_local + >=30 gate"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p47 missing gates"; fail=$((fail+1)); }

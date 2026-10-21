@@ -1,5 +1,6 @@
 {
   "title": "Gateway Operations & Health",
+  "description": "Gateway health: requests, errors, latency, bandwidth, and storage.",
   "uid": "gateway-ops-health",
   "tags": [
     "gateway",
@@ -132,7 +133,7 @@
           "values": false
         }
       },
-      "description": "Every logged request in the selected range, gateway traffic plus migrated history."
+      "description": "Every logged request in the selected range: gateway traffic plus migrated history."
     },
     {
       "id": 4,
@@ -183,7 +184,7 @@
           "values": false
         }
       },
-      "description": "Share of requests that returned 4xx or 5xx. 401/429 auth and rate-limit rejections are included; pick a single api key to see its own rate."
+      "description": "Share of requests that returned 4xx or 5xx. Includes 401 and 429 auth and rate-limit rejections; pick a single API key to see its own rate."
     },
     {
       "id": 2,
@@ -239,7 +240,7 @@
           "values": false
         }
       },
-      "description": "Live nginx connection count right now (Prometheus)."
+      "description": "Live nginx connection count right now."
     },
     {
       "id": 5,
@@ -437,7 +438,7 @@
           ]
         }
       },
-      "description": "Response status codes over the range. A healthy gateway is dominated by 200s; 499s mean the client hung up mid-stream."
+      "description": "Response status codes over the range. 499s mean the client hung up mid-stream."
     },
     {
       "id": 14,
@@ -613,7 +614,7 @@
           "values": true
         }
       },
-      "description": "Average wall time per response, per model. Includes migrated history, where a response's time is the full agent generation (first byte to completion), so gateway-era and migrated rows agree in meaning."
+      "description": "Median (p50) upstream wall time per response, per model. Includes migrated history, where a response's time is the full agent generation (first byte to completion)."
     },
     {
       "id": 11,
@@ -779,7 +780,7 @@
           "sort": "desc"
         }
       },
-      "description": "Lua shared-dict memory pressure (key cache, redact state). Sustained near-100% means the dict is too small for the working set."
+      "description": "Shared-dict memory pressure (key cache and redaction state). Sustained near 100% means the dict is too small."
     },
     {
       "id": 50,
@@ -842,7 +843,7 @@
         },
         "namePlacement": "left"
       },
-      "description": "Bytes on disk per storage volume (REQ-SECURITY-HARDENING FR-4). Retention is tiered, never deleting: parts older than the tier window (bodies 6mo, metadata 12mo) move to the ZSTD(3) `archive` volume. Growth alert fires from the provisioned alert rule when the total crosses its threshold."
+      "description": "Bytes on disk per storage volume. Retention moves parts older than the tier window to the compressed archive volume: bodies 6 months, metadata 12 months. A growth alert fires when the total crosses its threshold."
     },
     {
       "id": 51,
@@ -889,7 +890,7 @@
         },
         "namePlacement": "left"
       },
-      "description": "Bytes on disk per table (request_bodies dominates once conversation logging is enabled). Use with the volume panel above to watch archive-tier growth."
+      "description": "Bytes on disk per table. Request bodies dominate once conversation logging is enabled. Use with the volume panel above to watch archive-tier growth."
     }
   ],
   "annotations": {

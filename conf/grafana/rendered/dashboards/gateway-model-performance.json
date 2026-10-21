@@ -1,5 +1,6 @@
 {
   "title": "Gateway Model Performance",
+  "description": "Speed, stream reliability, and wasted work per model.",
   "uid": "gateway-model-performance",
   "tags": [
     "gateway",
@@ -80,7 +81,7 @@
     {
       "id": 30,
       "title": "Prefill Speed by Model (p50 tok/s, output-TTFT)",
-      "description": "How fast a model digests your prompt: prompt tokens divided by time-to-first-output-token (including reasoning), median (p50) over streams with valid timing. Includes migrated history (timing reconstructed from opencode message and part timestamps). Windows under 100 ms are discarded as degenerate.",
+      "description": "How fast a model digests your prompt: prompt tokens divided by time to first output token (including reasoning), median (p50) over streams with valid timing. Includes migrated history. Windows under 100 ms are discarded.",
       "type": "bargauge",
       "datasource": {
         "uid": "clickhouse",
@@ -148,7 +149,7 @@
     {
       "id": 44,
       "title": "Decode Speed by Model (p50 tok/s, output-TTFT)",
-      "description": "How fast a model writes once it has started: completion tokens (including reasoning) divided by generation time after the first output token, median (p50). Includes migrated history. Windows under 100 ms are discarded as degenerate.",
+      "description": "How fast a model writes once started: completion tokens (including reasoning) divided by generation time after the first output token, median (p50). Includes migrated history. Windows under 100 ms are discarded.",
       "type": "bargauge",
       "datasource": {
         "uid": "clickhouse",
@@ -216,7 +217,7 @@
     {
       "id": 31,
       "title": "Stream Reliability (share of streams)",
-      "description": "Stream outcomes over the selected range as a share of streams from models with at least 100 requests: completed, cancels (streams you stopped) and provider aborts (streams the vendor dropped). The three shares sum to 100. Gateway-era rows count each attempt; migrated rows count the final outcome of a generation.",
+      "description": "Stream outcomes as a share of streams from models with at least 100 requests: completed, cancels (streams you stopped), and provider aborts (streams the vendor dropped). The three shares sum to 100. Gateway-era rows count each attempt; migrated rows count the final outcome of a generation.",
       "type": "stat",
       "datasource": {
         "uid": "clickhouse",
@@ -338,7 +339,7 @@
     {
       "id": 48,
       "title": "Stream Responsiveness (TTFT)",
-      "description": "How quickly a model starts answering: median and 95th-percentile time to first output token (including reasoning), plus the share of streams that start within 2 seconds. Streams with no recorded TTFT are excluded; models with under 100 requests are hidden.",
+      "description": "How quickly a model starts answering: median and 95th-percentile time to first output token (including reasoning), plus the share of streams that start within 2 seconds. Streams without a recorded TTFT are excluded; models with fewer than 100 requests are hidden.",
       "type": "stat",
       "datasource": {
         "uid": "clickhouse",
@@ -468,7 +469,7 @@
     {
       "id": 36,
       "title": "Wasted Tokens & Cost",
-      "description": "Tokens that bought nothing: generated on streams that got aborted, plus the full output of any generation whose tool call was rejected (guard block, your manual rejection, or a rule denial) - attributed to the generation that made the rejected call, never counted twice. Shown absolute (B/M/K), as a share of all completion tokens, and the dollars spent on them.",
+      "description": "Wasted tokens: generated on streams that got aborted, plus the full output of any generation whose tool call was rejected (guard block, manual rejection, or rule denial), attributed to the generation that made the rejected call. Shown as an absolute value (B/M/K), as a share of all completion tokens, and as the dollars spent.",
       "type": "stat",
       "datasource": {
         "uid": "clickhouse",
@@ -534,7 +535,7 @@
     {
       "id": 45,
       "title": "Cost & Time per Completed Response (avg)",
-      "description": "Averages over completed (non-aborted) responses, NOT p50: budget math needs the mean, and long tails are real spend. Mean cost per completed response, mean wall time per generation, and how many completed responses the numbers rest on.",
+      "description": "Averages over completed (non-aborted) responses. Shows mean cost per completed response, mean wall time per response, and the completed-response count.",
       "type": "stat",
       "datasource": {
         "uid": "clickhouse",
