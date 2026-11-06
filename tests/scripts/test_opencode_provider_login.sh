@@ -302,6 +302,34 @@ if [ -f "$CONFIG_FILE" ]; then
         "http://gateway/anthropic-coding-plan/v1" "$CLIENT_OAUTH_BASEURL"
 fi
 
+# --- Test: client_oauth with an engine selector registers the Grok engine ---
+GROK_OAUTH_RC=0
+GROK_OAUTH_OUTPUT=$(timeout 30 bash "$CLIENT_SCRIPT" \
+    --provider-id test-grok-client-oauth \
+    --gateway "$GATEWAY" \
+    --config-file "$CONFIG_FILE" \
+    --auth-file "$AUTH_FILE" \
+    --no-browser < /dev/null 2>&1) || GROK_OAUTH_RC=$?
+
+assert_eq "grok client_oauth install exits 0" "0" "$GROK_OAUTH_RC"
+assert_contains "grok client_oauth registers its auth plugin" \
+    "Auth plugin registered for test-grok-client-oauth" "$GROK_OAUTH_OUTPUT"
+GROK_OAUTH_WRAPPER="$(dirname "$CONFIG_FILE")/plugin/wg-auth-test-grok-client-oauth.ts"
+if [ -f "$GROK_OAUTH_WRAPPER" ]; then
+    assert_contains "grok client_oauth wrapper imports the grok engine" \
+        "res/opencode-plugin/workspace-gateway-grok.ts" "$(cat "$GROK_OAUTH_WRAPPER")"
+    assert_contains "grok client_oauth wrapper bakes the provider id" \
+        'provider: "test-grok-client-oauth"' "$(cat "$GROK_OAUTH_WRAPPER")"
+else
+    echo "[FAIL] grok client_oauth wrapper not created: $GROK_OAUTH_WRAPPER"
+    fail=$((fail + 1))
+fi
+if [ -f "$CONFIG_FILE" ]; then
+    GROK_OAUTH_BASEURL=$(jq -r '.provider."test-grok-client-oauth".options.baseURL // "__missing__"' "$CONFIG_FILE")
+    assert_eq "grok client_oauth config carries the grok route baseURL" \
+        "http://gateway/grok" "$GROK_OAUTH_BASEURL"
+fi
+
 # --- Test: api_key provider skips auth by default (config-only install) ---
 SKIP_CONFIG="$TMPDIR/opencode-skip.json"
 SKIP_AUTH="$TMPDIR/auth-skip.json"

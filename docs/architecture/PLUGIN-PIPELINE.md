@@ -95,6 +95,9 @@ bill and no provider load to rate-limit. See
 - **kimi routes:** `provider-oauth` on `relay-kimi` / `relay-kimi-v1`;
   `key-resolver` on federated routes; `kimi-key*` routes pass keys through
   with `key-meta` only. All rewrite to `/coding/v1/`.
+- **grok route:** `relay-grok` is a bare subscription passthrough (no auth
+  plugin), rewriting `/grok/*` to `/v1/*` on `api.x.ai`; the client-side Grok
+  engine or grok-build owns the xAI OAuth token.
 - **llamafile:** no auth plugins; per-IP rate limit; rewrite to `/`.
 - **openai route:** `provider-oauth` (ChatGPT device flow) on `relay-openai`;
   proxy-rewrite sends every path to `/backend-api/codex/responses`.

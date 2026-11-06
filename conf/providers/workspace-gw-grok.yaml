@@ -1,0 +1,28 @@
+---
+id: workspace-gw-grok-passthrough
+name: "Workspace GW (xAI Grok Passthrough)"
+provider:
+  id: grok
+  label: xAI Grok
+route: "/grok"
+npm: "@ai-sdk/xai"
+auth:
+  type: passthrough
+  methods:
+    - id: grok-client-oauth
+      flow: client_oauth
+      label: xAI Grok OAuth (SuperGrok Subscription)
+      engine: grok
+options:
+  headers:
+    X-Tenant-ID: default
+    X-User-ID: agent
+context_limit_ceiling: 256000
+model_source:
+  type: models_dev_provider
+  provider: xai
+pricing:
+  source:
+    type: models_dev
+    provider: xai
+  missing_policy: unknown

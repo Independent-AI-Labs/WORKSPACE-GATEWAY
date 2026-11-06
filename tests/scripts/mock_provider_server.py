@@ -50,7 +50,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 {"id": "test-oauth", "auth_type": "oauth"},
                 {"id": "test-api-key", "auth_type": "api_key"},
                 {"id": "test-client-oauth", "auth_type": "passthrough"},
+                {"id": "test-grok-client-oauth", "auth_type": "passthrough"},
             ])
+            return
+        if self.path.startswith("/gateway/providers/test-grok-client-oauth/opencode"):
+            self._send_json({
+                "provider": {
+                    "name": "Test Grok Client OAuth",
+                    "npm": "@ai-sdk/xai",
+                    "options": {"baseURL": "http://gateway/grok"},
+                    "models": {"grok-4.5": {"name": "Grok 4.5"}},
+                },
+                "auth_type": "passthrough",
+                "auth_methods": [
+                    {
+                        "id": "grok-client-oauth",
+                        "flow": "client_oauth",
+                        "label": "xAI Grok OAuth (SuperGrok Subscription)",
+                        "engine": "grok",
+                    }
+                ],
+            })
             return
         if self.path.startswith("/gateway/providers/test-client-oauth/opencode"):
             self._send_json({

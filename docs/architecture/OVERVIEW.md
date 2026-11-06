@@ -17,7 +17,7 @@ Routes and global config live in **etcd**, not a standalone YAML data plane.
 [`conf/apisix.yaml`](../../conf/apisix.yaml) is the seed document pushed to
 etcd at deploy.
 
-## Routes (18)
+## Routes (19)
 
 Defined in [`conf/apisix.yaml`](../../conf/apisix.yaml), grouped by upstream.
 
@@ -49,6 +49,15 @@ client-side: the built-in OpenCode `anthropic` provider plus the maintained
 community auth plugin, routed at runtime via `ANTHROPIC_BASE_URL`, or the
 coding-plan passthrough entry. The gateway performs no Anthropic auth; the
 OAuth exchange runs client-side against Anthropic.
+
+### xAI Grok (`api.x.ai:443`, rewrite to `/v1/`)
+
+| Route id | Prefix | Auth |
+|----------|--------|------|
+| `relay-grok` | `/grok/*` | None (bare subscription passthrough) |
+
+`workspace-gw-grok-passthrough` rides this route. Grok OAuth runs client-side
+(OpenCode Grok engine or grok-build); the gateway holds no xAI credentials.
 
 ### Z.ai (`api.z.ai:443`, rewrite to `/api/coding/paas/v4/`)
 

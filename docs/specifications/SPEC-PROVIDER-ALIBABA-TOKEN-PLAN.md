@@ -241,7 +241,7 @@ pass through verbatim. Gateway-side failures are the common relay stack only
 
 | Component | Status | Evidence |
 |-----------|--------|----------|
-| 2 relay routes (.yaml + .j2) | Implemented | conf/apisix.yaml, conf/apisix.yaml.j2; seeded live (18/18 routes) |
+| 2 relay routes (.yaml + .j2) | Implemented | conf/apisix.yaml, conf/apisix.yaml.j2; seeded live (19/19 routes) |
 | 2 provider YAMLs | Implemented | conf/providers/workspace-gw-alibaba-token-plan{-cn,}-passthrough.yaml; 28 enriched models each |
 | Route-provider map | Implemented | plugins/custom/cost_calc.lua `ROUTE_PROVIDERS` (required by sse-usage.lua); activated via a clean `apisix reload` - `provider_id` resolves to `workspace-gw-alibaba-token-plan-passthrough` |
 | Config tests | Implemented | tests/config/test_alibaba_token_plan_routes.sh + `test_apisix_yaml.sh` (18) + `test_apisix_yaml_render.sh` (11/11) |

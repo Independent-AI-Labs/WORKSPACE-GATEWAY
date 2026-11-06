@@ -130,11 +130,17 @@ built-in OpenCode `anthropic` provider via a maintained community plugin. The
 gateway never mints, stores, or refreshes an Anthropic credential. See
 [SPEC-PROVIDER-ANTHROPIC](../specifications/SPEC-PROVIDER-ANTHROPIC.md).
 
+Grok follows the same client-held model. `workspace-gw-grok-passthrough`
+routes `/grok/*` to `api.x.ai`; the OpenCode Grok engine or grok-build owns the
+xAI OAuth token and refresh. The gateway stores no xAI credential. See
+[SPEC-PROVIDER-XAI](../specifications/SPEC-PROVIDER-XAI.md).
+
 | Direction | Plugin | Purpose |
 |-----------|--------|---------|
 | Inbound | `openid-connect` (native) | authenticate callers (target-state) |
 | Outbound | `provider-oauth` (custom) | obtain/refresh upstream provider tokens (ChatGPT, Kimi) |
 | Outbound | community OpenCode plugin | obtain/refresh the Anthropic subscription token in the client process; gateway uninvolved |
+| Outbound | gateway-owned OpenCode Grok engine | obtain/refresh the xAI subscription token in the client process; gateway uninvolved |
 
 ## 6. Credential resolution order (data plane)
 

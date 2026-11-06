@@ -100,11 +100,11 @@ section that owns each concern: [Plugins](#plugins) (request path),
 
 ### Sample deployments in this repo
 
-All 18 routes as registered in APISIX (definitions in
+All 19 routes as registered in APISIX (definitions in
 [`conf/apisix.yaml`](conf/apisix.yaml), provider config in
 [`conf/providers/`](conf/providers/)):
 
-![APISIX dashboard: all 18 routes registered by the gateway](res/apisix-dashboard-routes.png)
+![APISIX dashboard: all 19 routes registered by the gateway](res/apisix-dashboard-routes.png)
 
 In this sample, OpenCode Go exposes 20+ models (MiniMax, Kimi, GLM,
 DeepSeek, Qwen, MiMo, HY3) and OpenCode Zen serves the free/Zen model set
@@ -299,7 +299,7 @@ on stack start. Admin API and built-in dashboard are reached via
 ### Key Files
 
 - `conf/config.yaml`: APISIX traditional/etcd mode: plugin list, shared dicts, env vars, Admin API, Prometheus port
-- `conf/apisix.yaml`: Committed route render (18 routes); drift-checked against `conf/apisix.yaml.j2`
+- `conf/apisix.yaml`: Committed route render (19 routes); drift-checked against `conf/apisix.yaml.j2`
 - `conf/apisix.yaml.j2`: Jinja2 route template rendered at deploy from `.env`
 - `res/scripts/seed-routes.sh`: Seeds etcd from rendered `apisix.yaml` on stack start
 - `conf/openbao.hcl`: OpenBao production config (file-storage backend)
@@ -471,6 +471,7 @@ login script above, which fetches each ready-made block from
 - `workspace-gw-zai-api-key`: API-key passthrough for Z.ai GLM (Coding Plan endpoint)
 - `workspace-gw-anthropic-api-key`: API-key passthrough for Anthropic
 - `workspace-gw-anthropic-coding-plan-passthrough`: coding-plan (Claude Pro/Max) passthrough, auth client-side
+- `workspace-gw-grok-passthrough`: Grok subscription (SuperGrok) passthrough, auth client-side
 - `workspace-gw-openai-device-oauth`: device OAuth for OpenAI (ChatGPT)
 - `workspace-gw-alibaba-token-plan-passthrough`: API-key passthrough, Alibaba Token Plan
 - `workspace-gw-alibaba-token-plan-cn-passthrough`: API-key passthrough, Alibaba Token Plan (China)
@@ -483,7 +484,9 @@ provider and prints the `ANTHROPIC_BASE_URL` needed to route model traffic
 through the gateway (default `/anthropic`; set `GW_ROUTE=/anthropic-coding-plan`
 or `ANTHROPIC_BASE_URL=<gateway>/anthropic-coding-plan` to use the coding-plan
 passthrough entry). The OAuth exchange runs client-side against Anthropic, so
-the gateway hosts no Anthropic auth and never handles the credential.
+the gateway hosts no Anthropic auth and never handles the credential. Grok
+follows the same model: the OpenCode Grok engine or grok-build holds the xAI
+subscription token, and `/grok` relays model traffic to `api.x.ai`.
 
 Each provider receives the full enriched catalog, because opencode drops
 providers that expose zero models. The two Go providers

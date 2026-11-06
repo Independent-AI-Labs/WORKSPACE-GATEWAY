@@ -74,15 +74,27 @@ three adaptations and makes no gateway call:
   prefixed).
 
 The login script registers it automatically for any provider whose first
-`auth_methods` flow is `client_oauth`. The wrapper holds no Anthropic OAuth
-constant and the gateway performs no Anthropic auth; see
+`auth_methods` flow is `client_oauth` and carries no `engine` selector. The
+wrapper holds no Anthropic OAuth constant and the gateway performs no
+Anthropic auth; see
 [REQ-PROVIDER-ANTHROPIC](../../docs/requirements/REQ-PROVIDER-ANTHROPIC.md) and
 [SPEC-PROVIDER-ANTHROPIC](../../docs/specifications/SPEC-PROVIDER-ANTHROPIC.md).
 
+### Grok subscription wrapper (`client_oauth`, `engine: grok`)
+
+`workspace-gateway-grok.ts` is the client-side xAI Grok engine. It mirrors
+OpenCode's built-in xAI auth plugin for the SuperGrok subscription path:
+browser PKCE on `127.0.0.1:56121/callback` and headless device authorization.
+It re-keys the auth hook and refresh writes to the gateway provider id, makes
+no gateway auth call, and leaves `baseURL` to the provider block. The gateway
+route (`/grok/*` -> `api.x.ai/v1/*`) is a bare passthrough. The login script
+selects this engine when the method declares `engine: grok`.
+
 ## Tests
 
-Unit tests are `workspace-gateway-auth.test.ts` (gateway-exec flows) and
-`workspace-gateway-anthropic-plan.test.ts` (the client-side wrapper). Prefer the
+Unit tests are `workspace-gateway-auth.test.ts` (gateway-exec flows),
+`workspace-gateway-anthropic-plan.test.ts` (the Anthropic client-side wrapper),
+and `workspace-gateway-grok.test.ts` (the Grok client-side engine). Prefer the
 Make targets, which pin the Bun binary and working directory:
 
 ```bash
@@ -103,8 +115,10 @@ bun test
 The gateway-auth test covers method registration, pending and slow-down device
 polling, terminal device errors, browser callback success, browser callback
 state validation, and prevention of a gateway callback exchange on invalid
-state. The wrapper test covers hook re-keying, refresh-write redirection, and
-the `beta=true` query addition for prefixed message paths.
+state. The Anthropic test covers hook re-keying, refresh-write redirection, and
+the `beta=true` query addition for prefixed message paths. The Grok test covers
+hook re-keying, the authorize URL, device polling, and refresh persistence
+under the gateway provider id.
 
 ## Packaging Invariants
 

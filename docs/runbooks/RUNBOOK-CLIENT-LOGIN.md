@@ -86,7 +86,7 @@ The dependency is the published `@opencode-ai/plugin` package. Do not copy
 the upstream `Hooks` types. The gateway plugin owns only the gateway adapter
 and its tests.
 
-### 2b. Anthropic providers (client-authenticated, gateway stays a dumb proxy)
+### 2b. Subscription providers (Anthropic, Grok; client-authenticated, gateway stays a dumb proxy)
 
 Anthropic ships two ordinary gateway provider entries
 (`workspace-gw-anthropic-api-key` and
@@ -145,6 +145,10 @@ providers.
     `ChatGPT Pro/Plus (headless)`.
   - Kimi registers `Kimi Code (device authorization)`.
 
+Client-side engines register route-less `client_oauth` methods:
+`workspace-gateway-anthropic-plan.ts` for Claude Pro/Max and
+`workspace-gateway-grok.ts` for Grok (`engine: grok`).
+
 For the gateway-brokered providers run:
 
 ```bash
@@ -160,6 +164,20 @@ contract is documented.
 For Claude Pro/Max, select it on the `Anthropic` provider in the
 OpenCode `/connect` UI after `make setup-anthropic-max`: the code exchange
 happens in-process and the gateway never sees the authorization request.
+
+Grok is the same client-side model. Install the provider, then select
+`xAI Grok OAuth (SuperGrok Subscription)` or `(Headless / Remote / VPS)` under
+`workspace-gw-grok-passthrough`:
+
+```bash
+bash res/scripts/opencode-provider-login.sh \
+  --provider-id workspace-gw-grok-passthrough
+```
+
+The Grok engine exchanges tokens directly with `auth.x.ai` and refreshes them
+in-process. Model traffic relays through `<gateway>/grok` to `api.x.ai`; the
+gateway holds no xAI credential. grok-build authenticates itself and may point
+its API base at the same route.
 
 | Flag | Default | Meaning |
 |------|---------|---------|

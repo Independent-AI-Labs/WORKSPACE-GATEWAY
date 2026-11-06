@@ -231,4 +231,4 @@ replacement with current prices.
   provider's declared namespace.
 - Billing an upstream-reported cost instead of persisting it as metadata.
 - Treating current catalog prices as historical truth.
-- Adding xAI/Grok before its provider contract is implemented.
+- Adding xAI/Grok without a provider contract (now covered by REQ-PROVIDER-XAI).

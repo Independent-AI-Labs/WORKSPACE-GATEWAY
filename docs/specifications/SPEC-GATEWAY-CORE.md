@@ -5,7 +5,7 @@
 **Type:** Specification
 **Requirements:** [REQ-GATEWAY-CORE](../requirements/REQ-GATEWAY-CORE.md)
 
-> Implements the gateway data plane on APISIX 3.18.0 in traditional/etcd mode. Key invariants: 18 routes in etcd (seeded from `conf/apisix.yaml`), pure-Lua request path (no sidecars), custom plugins registered in `conf/config.yaml`, per-route auth via `provider-oauth` (OAuth device flows) or `key-resolver` (OpenBao virtual keys).
+> Implements the gateway data plane on APISIX 3.18.0 in traditional/etcd mode. Key invariants: 19 routes in etcd (seeded from `conf/apisix.yaml`), pure-Lua request path (no sidecars), custom plugins registered in `conf/config.yaml`, per-route auth via `provider-oauth` (OAuth device flows) or `key-resolver` (OpenBao virtual keys).
 
 ---
 
@@ -81,6 +81,7 @@ Verified against [`conf/apisix.yaml`](../../conf/apisix.yaml).
 | relay-zai-key | /zai-key/* | ^/zai-key/(.*) → /api/coding/paas/v4/$1 | https://api.z.ai:443 | none (passthrough) | 100/60s @ x_key_hash |
 | relay-zai-key-v1 | /zai-key/v1/* | ^/zai-key/v1/(.*) → /api/coding/paas/v4/$1 | https://api.z.ai:443 | none (passthrough) | 100/60s @ x_key_hash |
 | relay-anthropic | /anthropic/* | ^/anthropic/(.*) → /$1 | https://api.anthropic.com:443 | none (passthrough) | 100/60s @ x_key_hash |
+| relay-grok | /grok/* | ^/grok/(.*) → /v1/$1 | https://api.x.ai:443 | none (passthrough) | 100/60s @ x_key_hash |
 | relay-llamafile | /llamafile/* | ^/llamafile/(.*) → /$1 | http://host.docker.internal:8765 | none | 600/60s @ remote_addr |
 | relay-alibaba-token-plan | /token-plan/* | ^/token-plan/(.*) → /$1 | https://token-plan.ap-southeast-1.maas.aliyuncs.com:443 | none (passthrough) | 100/60s @ x_key_hash |
 | relay-alibaba-token-plan-cn | /token-plan-cn/* | ^/token-plan-cn/(.*) → /$1 | https://token-plan.cn-beijing.maas.aliyuncs.com:443 | none (passthrough) | 100/60s @ x_key_hash |
@@ -157,7 +158,7 @@ Two isolation guarantees hold between the stacks (W1, W2):
 
 | File | Purpose | Key Changes |
 |------|---------|-------------|
-| [`conf/apisix.yaml`](../../conf/apisix.yaml) | Rendered route seed (18 routes) |  -  |
+| [`conf/apisix.yaml`](../../conf/apisix.yaml) | Rendered route seed (19 routes) |  -  |
 | [`conf/apisix.yaml.j2`](../../conf/apisix.yaml.j2) | Jinja2 template rendered by Ansible |  -  |
 | [`conf/config.yaml`](../../conf/config.yaml) | Deployment mode, plugin registration, shared dicts |  -  |
 | [`res/scripts/seed-routes.sh`](../../res/scripts/seed-routes.sh) | Seeds etcd from apisix.yaml |  -  |
@@ -170,7 +171,7 @@ Two isolation guarantees hold between the stacks (W1, W2):
 | Component | Status | Evidence |
 |-----------|--------|----------|
 | etcd/traditional deployment | Implemented | conf/config.yaml:5-21 |
-| 18 routes | Implemented | conf/apisix.yaml |
+| 19 routes | Implemented | conf/apisix.yaml |
 | Plugin pipeline per route | Implemented | conf/apisix.yaml plugin blocks |
 | Plugin registration | Implemented | conf/config.yaml:23-36 |
 | Prometheus key_hash labels | Implemented | conf/config.yaml:37-63 |

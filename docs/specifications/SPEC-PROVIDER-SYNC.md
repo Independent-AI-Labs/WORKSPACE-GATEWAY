@@ -21,7 +21,7 @@
 - [`plugins/custom/provider_sync_catalog.lua`](../../plugins/custom/provider_sync_catalog.lua): YAML load, models.dev fetch, enrichment, `sync`/`get_enriched`
 - [`plugins/custom/provider_sync_metadata.lua`](../../plugins/custom/provider_sync_metadata.lua): models.dev metadata join, OpenCode reasoning variants, limit scaling
 - [`plugins/custom/provider_sync_pricing.lua`](../../plugins/custom/provider_sync_pricing.lua): provider-aware price resolution and `populate_pricing_cache`
-- [`conf/providers/`](../../conf/providers): 13 provider YAMLs
+- [`conf/providers/`](../../conf/providers): 14 provider YAMLs
 - [`conf/apisix.yaml`](../../conf/apisix.yaml): `gateway-provider-sync` route (`/gateway/providers*`)
 - [`res/scripts/opencode-provider-login.sh`](../../res/scripts/opencode-provider-login.sh): client login script
 
@@ -88,7 +88,7 @@ One provider document per file; `id` is authoritative.
 | `npm` | string | yes | OpenCode SDK package |
 | `auth.type` | enum | yes | `oauth` / `api_key` / `virtual_key` / `none` / `passthrough` |
 | `auth.plugin` | string | for oauth | Auth engine name: `provider-oauth` |
-| `auth.methods` | list | no | Method metadata `{ id, flow, label, route? }`; `flow` is `device_authorization` / `authorization_code` / `client_oauth`. `route` is optional: omit it for a route-less client-side method. Valid for any `auth.type` (a `passthrough` provider may carry client-side methods). |
+| `auth.methods` | list | no | Method metadata `{ id, flow, label, route?, engine? }`; `flow` is `device_authorization` / `authorization_code` / `client_oauth`. `route` is optional: omit it for a route-less client-side method. `engine` optionally names the client-side engine basename for `client_oauth` (`grok` -> `workspace-gateway-grok.ts`). Valid for any `auth.type` (a `passthrough` provider may carry client-side methods). |
 | `auth.api_key` | string | for virtual_key | e.g. `vgw-kimi-key` |
 | `options.headers` | object | no | Static headers copied to the client block |
 | `model_source.type` | enum | yes | `models_dev_provider` / `gateway` / `llamafile` |
@@ -296,7 +296,9 @@ passthrough provider:
 
 A route-less method provisions no gateway route or credential; it is metadata
 telling the client to run the flow itself. `client_oauth` is the flow used by
-the repository's thin Anthropic wrapper.
+the repository's thin Anthropic and Grok wrappers. An optional `engine` field
+selects the wrapper basename; when omitted, `client_oauth` uses the Anthropic
+engine.
 
 ## 8. Route Configuration
 
@@ -324,10 +326,12 @@ The OAuth path is an OpenCode plugin loaded through the standard `plugin`
 config array. `register_auth_plugin` dispatches on the first method's `flow`:
 `res/opencode-plugin/workspace-gateway-auth.ts` registers method-specific
 browser/device flows and returns gateway-issued credentials through OpenCode's
-native auth store; for route-less `client_oauth`,
+native auth store; for route-less `client_oauth` without an `engine`,
 `res/opencode-plugin/workspace-gateway-anthropic-plan.ts` reuses the pinned
-community Anthropic plugin client-side and performs no gateway call or auth
-write.
+community Anthropic plugin client-side. A `client_oauth` method with
+`engine: grok` selects `res/opencode-plugin/workspace-gateway-grok.ts`.
+Neither client-side engine performs a gateway auth call or writes a gateway
+credential.
 
 The shell script does not host an OAuth callback server.
 
@@ -392,9 +396,10 @@ sibling exists unless `--config-file` was passed explicitly.
 | `plugins/custom/provider_sync_catalog.lua` | YAML load, enrichment, sync, cache | owns defaults and cache keys |
 | `plugins/custom/provider_sync_metadata.lua` | models.dev metadata join, entry builder, reasoning variants, limit scaling | pure Lua; no ngx |
 | `plugins/custom/provider_sync_pricing.lua` | `pricing:*` writer + snapshot publisher | provider-aware resolution; sole writer |
-| `conf/providers/*.yaml` | 13 provider definitions | incl. `model_aliases`, `model_metadata`, pricing policy |
+| `conf/providers/*.yaml` | 14 provider definitions | incl. `model_aliases`, `model_metadata`, pricing policy |
 | `res/opencode-plugin/workspace-gateway-auth.ts` | OpenCode gateway-auth plugin | metadata-driven device/browser methods |
 | `res/opencode-plugin/workspace-gateway-anthropic-plan.ts` | Client-side Anthropic wrapper engine | re-keys community plugin hook; `client_oauth` flow |
+| `res/opencode-plugin/workspace-gateway-grok.ts` | Client-side Grok OAuth engine | xAI PKCE/device flow; hook and refresh re-keyed to the gateway id |
 | `res/scripts/opencode-client-lib.sh` | Login helpers | `register_auth_plugin` dispatches engine by method flow |
 | `res/scripts/opencode-anthropic-max.sh` | Anthropic Pro/Max installer | community plugin spec + runtime env (no built-in provider override) |
 | `conf/apisix.yaml` | `gateway-provider-sync` route | limit-count 60 RPM |

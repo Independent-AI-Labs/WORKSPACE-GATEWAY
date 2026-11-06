@@ -66,21 +66,26 @@ strip_jsonc_comments() {
 # (last entry wins), so each provider gets a tiny generated wrapper with baked
 # options under ~/.config/opencode/plugin/ and a plain string spec entry.
 # The engine is chosen from the first method's flow: a client_oauth flow runs
-# entirely in the OpenCode client (the thin wrapper over the community
-# Anthropic plugin) and needs no gateway auth route; every other flow uses the
-# gateway-exec engine. Idempotent: the wrapper is rewritten and the entry
-# replaced in place; unrelated plugin entries are preserved; providers without
-# methods get neither.
+# entirely in the OpenCode client and needs no gateway auth route, using the
+# method's optional `engine` name (e.g. `grok`) or the Anthropic wrapper by
+# default; every other flow uses the gateway-exec engine. Idempotent: the
+# wrapper is rewritten and the entry replaced in place; unrelated plugin
+# entries are preserved; providers without methods get neither.
 # Globals read: PROVIDER_ID, GATEWAY, CONFIG_FILE, OPENCODE_RESP, REPO_ROOT,
 # MERGED_CONFIG (updated in place).
 register_auth_plugin() {
-  local engine plugin_dir wrapper method_count first_flow fileurl
+  local engine plugin_dir wrapper method_count first_flow first_engine fileurl
   plugin_dir="$(dirname "$CONFIG_FILE")/plugin"
   wrapper="$plugin_dir/wg-auth-${PROVIDER_ID}.ts"
   method_count=$(echo "$OPENCODE_RESP" | jq -r '(.auth_methods // []) | length')
   first_flow=$(echo "$OPENCODE_RESP" | jq -r '(.auth_methods // [])[0].flow // ""')
+  first_engine=$(echo "$OPENCODE_RESP" | jq -r '(.auth_methods // [])[0].engine // ""')
   if [ "$first_flow" = "client_oauth" ]; then
-    engine="$REPO_ROOT/res/opencode-plugin/workspace-gateway-anthropic-plan.ts"
+    if [ -n "$first_engine" ]; then
+      engine="$REPO_ROOT/res/opencode-plugin/workspace-gateway-${first_engine}.ts"
+    else
+      engine="$REPO_ROOT/res/opencode-plugin/workspace-gateway-anthropic-plan.ts"
+    fi
   else
     engine="$REPO_ROOT/res/opencode-plugin/workspace-gateway-auth.ts"
   fi

@@ -104,6 +104,27 @@ assert_eq "anthropic coding-plan YAML declares one client_oauth method" "1" "$(e
 assert_eq "anthropic coding-plan client flow" "client_oauth" "$(echo "$ANTCP_YAML" | jq -r '.auth.methods[0].flow')"
 assert_eq "anthropic coding-plan client method is route-less (client-side only)" "none" "$(echo "$ANTCP_YAML" | jq -r '.auth.methods[0].route // "none"')"
 
+# --- relay-grok (bare subscription passthrough, NO auth plugin) ---
+GROK_ROUTE=$(echo "$JSON_DATA" | jq -c '[.routes[] | select(.id == "relay-grok")][0]')
+assert_eq "relay-grok: uri is /grok/*" "/grok/*" "$(echo "$GROK_ROUTE" | jq -r '.uri')"
+assert_eq "relay-grok: upstream node is api.x.ai:443" "api.x.ai:443" "$(echo "$GROK_ROUTE" | jq -r '.upstream.nodes | keys[]')"
+assert_eq "relay-grok: NO provider-oauth (client credentials pass through)" "false" "$(echo "$GROK_ROUTE" | jq 'has("plugins") and (.plugins | has("provider-oauth"))')"
+assert_eq "relay-grok: NO key-resolver" "false" "$(echo "$GROK_ROUTE" | jq '.plugins | has("key-resolver")')"
+assert_eq "relay-grok: rewrite maps /grok/* to /v1/*" '["^/grok/(.*)","/v1/$1"]' "$(echo "$GROK_ROUTE" | jq -c '.plugins["proxy-rewrite"].regex_uri')"
+assert_eq "relay-grok: forces identity encoding" "identity" "$(echo "$GROK_ROUTE" | jq -r '.plugins["proxy-rewrite"].headers.set["accept-encoding"]')"
+assert_eq "relay-grok: sse-usage plugin present" "true" "$(echo "$GROK_ROUTE" | jq '.plugins | has("sse-usage")')"
+
+GROK_YAML=$(yaml_to_json "$REPO_ROOT/conf/providers/workspace-gw-grok.yaml")
+assert_eq "grok YAML id follows contract" "workspace-gw-grok-passthrough" "$(echo "$GROK_YAML" | jq -r '.id')"
+assert_eq "grok YAML name follows contract" "Workspace GW (xAI Grok Passthrough)" "$(echo "$GROK_YAML" | jq -r '.name')"
+assert_eq "grok YAML auth type" "passthrough" "$(echo "$GROK_YAML" | jq -r '.auth.type')"
+assert_eq "grok YAML route" "/grok" "$(echo "$GROK_YAML" | jq -r '.route')"
+assert_eq "grok YAML npm" "@ai-sdk/xai" "$(echo "$GROK_YAML" | jq -r '.npm')"
+assert_eq "grok YAML declares one client_oauth method" "1" "$(echo "$GROK_YAML" | jq '.auth.methods | length')"
+assert_eq "grok client flow" "client_oauth" "$(echo "$GROK_YAML" | jq -r '.auth.methods[0].flow')"
+assert_eq "grok client method is route-less" "none" "$(echo "$GROK_YAML" | jq -r '.auth.methods[0].route // "none"')"
+assert_eq "grok client engine selector" "grok" "$(echo "$GROK_YAML" | jq -r '.auth.methods[0].engine')"
+
 # --- ROUTE_PROVIDERS drift guard: every non-oauth provider route family is
 # --- mapped in cost_calc.lua for cost attribution (zai regression class) ---
 SSE_USAGE="$REPO_ROOT/plugins/custom/cost_calc.lua"

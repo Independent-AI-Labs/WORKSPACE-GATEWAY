@@ -33,7 +33,7 @@ as not implemented.
 | [`requirements/REQ-PROVIDER-ZAI.md`](requirements/REQ-PROVIDER-ZAI.md) | Z.ai GLM provider integration (own-key passthrough) |
 | [`requirements/REQ-PROVIDER-ANTHROPIC.md`](requirements/REQ-PROVIDER-ANTHROPIC.md) | Anthropic gateway API-key provider + client-side Claude Pro/Max path |
 | [`requirements/REQ-PROVIDER-ALIBABA-TOKEN-PLAN.md`](requirements/REQ-PROVIDER-ALIBABA-TOKEN-PLAN.md) | Alibaba Cloud Token Plan provider integration (own-key passthrough, Implemented) |
-| [`requirements/REQ-PROVIDER-XAI.md`](requirements/REQ-PROVIDER-XAI.md) | xAI Grok provider integration (Draft) |
+| [`requirements/REQ-PROVIDER-XAI.md`](requirements/REQ-PROVIDER-XAI.md) | xAI Grok subscription passthrough (Implemented) |
 | [`requirements/REQ-REDACT.md`](requirements/REQ-REDACT.md) | PII redaction plugin (v1) |
 | [`requirements/REQ-REDACT-ENGINE.md`](requirements/REQ-REDACT-ENGINE.md) | NER redaction engine (Draft, v2) |
 | [`requirements/REQ-SEMANTIC-CACHE.md`](requirements/REQ-SEMANTIC-CACHE.md) | Semantic cache (Draft, v2) |
@@ -60,7 +60,7 @@ as not implemented.
 | [`specifications/SPEC-PROVIDER-ZAI.md`](specifications/SPEC-PROVIDER-ZAI.md) | Z.ai GLM passthrough routes |
 | [`specifications/SPEC-PROVIDER-ANTHROPIC.md`](specifications/SPEC-PROVIDER-ANTHROPIC.md) | Anthropic passthrough route + API-key provider + community-plugin subscription path |
 | [`specifications/SPEC-PROVIDER-ALIBABA-TOKEN-PLAN.md`](specifications/SPEC-PROVIDER-ALIBABA-TOKEN-PLAN.md) | Alibaba Cloud Token Plan passthrough routes (Implemented) |
-| [`specifications/SPEC-PROVIDER-XAI.md`](specifications/SPEC-PROVIDER-XAI.md) | xAI provider implementation (Draft) |
+| [`specifications/SPEC-PROVIDER-XAI.md`](specifications/SPEC-PROVIDER-XAI.md) | xAI Grok subscription passthrough + client-side auth (Implemented) |
 | [`specifications/SPEC-REDACT.md`](specifications/SPEC-REDACT.md) | redact plugin implementation |
 | [`specifications/SPEC-REDACT-ENGINE.md`](specifications/SPEC-REDACT-ENGINE.md) | NER engine implementation (Draft) |
 | [`specifications/SPEC-SEMANTIC-CACHE.md`](specifications/SPEC-SEMANTIC-CACHE.md) | Semantic cache implementation (Draft) |
@@ -139,7 +139,7 @@ OpenCode source checkout or relying on a global developer installation.
 4. [`architecture/TELEMETRY-AND-SCHEMA.md`](architecture/TELEMETRY-AND-SCHEMA.md) + [`specifications/SPEC-BILLING-TELEMETRY.md`](specifications/SPEC-BILLING-TELEMETRY.md)  -  usage accounting.
 5. [`runbooks/RUNBOOK-DEPLOYMENT.md`](runbooks/RUNBOOK-DEPLOYMENT.md)  -  run it.
 6. [`testplans/TEST-PLAN.md`](testplans/TEST-PLAN.md)  -  verify it.
-7. Draft docs (`REQ-SEMANTIC-CACHE`, `REQ-REDACT-ENGINE`, `REQ-PROVIDER-XAI` and their SPECs)  -  planned v2 features.
+7. Draft docs (`REQ-SEMANTIC-CACHE`, `REQ-REDACT-ENGINE` and their SPECs)  -  planned v2 features.
 
 ## License Posture
 

@@ -1,25 +1,24 @@
-# REQ-PROVIDER-XAI: xAI Grok Provider (OAuth PKCE + API Proxy)
+# REQ-PROVIDER-XAI: xAI Grok Subscription Passthrough
 
-**Date:** 2026-07-17
-**Status:** Draft
+**Date:** 2026-10-21
+**Status:** Implemented
 **Type:** Requirements
 **Specification:** [SPEC-PROVIDER-XAI](../specifications/SPEC-PROVIDER-XAI.md)
 
-> This document mandates the intended design of the xAI Grok provider
-> integration: OAuth 2.0 PKCE authentication (browser loopback + manual paste,
-> device code) against `auth.x.ai`, gateway-held refresh tokens in OpenBao,
-> and proxying of `/grok/*` to `api.x.ai/v1/*` with automatic token refresh
-> via a custom `xai-auth` plugin. It is the xAI analog of the implemented
-> Kimi provider (REQ-PROVIDER-KIMI). Nothing in this document is implemented
-> in the current codebase.
+> Mandates the client-held-credential Grok subscription path, mirroring the
+> Anthropic coding-plan passthrough: the gateway exposes `/grok/*` to
+> `api.x.ai`, holds no xAI credentials, and performs no OAuth. The OAuth
+> exchange and refresh run client-side (OpenCode xAI auth or grok-build).
+> This supersedes the earlier gateway-brokered `xai-auth` / OpenBao design.
 
 ---
 
 **Cross-references:**
 - [SPEC-PROVIDER-XAI](../specifications/SPEC-PROVIDER-XAI.md): companion specification
-- REQ-PROVIDER-KIMI: implemented analog provider ([`plugins/custom/provider-oauth.lua`](../../plugins/custom/provider-oauth.lua)). Since the generic `provider-oauth` consolidation, implementing xAI is a provider YAML + an `provider-oauth` config set on the relay route (no new Lua plugin), unless xAI's upstream contract needs a third protocol engine in `oauth_device.lua`.
-- Earlier PROVIDER-XAI-GROK design (AMI-PROP-LLMGW-PROVIDER-XAI-GROK-v1.1, absorbed)
-- [`docs/architecture/README.md`](../architecture/README.md): architecture hub
+- REQ-PROVIDER-ANTHROPIC: implemented analog (client-side `client_oauth` + passthrough route)
+- REQ-PROVIDER-SYNC: provider metadata, `auth.methods`, and the client login script
+- [`conf/apisix.yaml`](../../conf/apisix.yaml): `relay-grok`
+- [`conf/providers/workspace-gw-grok.yaml`](../../conf/providers/workspace-gw-grok.yaml)
 
 ---
 
@@ -27,145 +26,101 @@
 
 ### 1.1 Purpose
 
-Define the requirements for adding xAI Grok models to the gateway with OAuth
-as the primary credential path (SuperGrok / X Premium+ subscriptions) and an
-optional console API-key passthrough. The client workflow is: run the OAuth
-handshake once, paste the resulting OAuth `access_token` JWT into the
-client's normal credential slot, then use the gateway as a standard
-OpenAI-compatible endpoint at `http://gateway:9080/grok`.
+Expose xAI Grok subscription traffic through an OpenAI-compatible gateway
+endpoint at `/grok`. The client authenticates directly with xAI; the gateway
+is a transparent, attributed relay.
 
 ### 1.2 Scope
 
-**This document OWNS the requirements for:**
-- The `xai-auth` custom APISIX plugin (login, complete, device, proxy phases)
-- OAuth 2.0 PKCE protocol behavior against `auth.x.ai` (per official `xai-org/grok-build`)
-- OpenBao token/PKCE/session storage layout
-- `/grok/*` route set and proxy behavior to `api.x.ai`
-- Token refresh and stale-token acceptance semantics
+**This document OWNS:**
+- The `relay-grok` passthrough route to `api.x.ai:443`
+- The `workspace-gw-grok-passthrough` provider definition
+- The client-side OpenCode Grok auth engine (`workspace-gateway-grok.ts`)
+- Cost attribution of `relay-grok` to the gateway provider id
 
 **This document DOES NOT:**
-- Reuse `vgw-` virtual keys, `key-resolver`, or `secret/data/gateway/keys/` for Grok OAuth
-- Cover the `cli-chat-proxy.grok.com` coding proxy or `X-XAI-Token-Auth` session header
-- Cover enterprise customer OIDC or public non-loopback redirect URI registration
-- Require changes to `sse-usage` / `cost_calc` (xAI chat completions are fully OpenAI-compatible)
+- Store or refresh xAI tokens in the gateway or OpenBao
+- Provide `/grok/auth/*` endpoints or a gateway `xai-auth` plugin
+- Cover the `cli-chat-proxy.grok.com` coding proxy or `X-XAI-Token-Auth`
+- Cover enterprise xAI OIDC or non-loopback redirect registration
 
 ### 1.3 Terminology
 
 | Term | Definition |
 |------|------------|
-| `session_id` | Admin-chosen handshake correlation label; never required on API calls |
-| `access_token` | OAuth JWT from xAI; the client's Bearer credential |
-| `token_hash` | hex sha256 of the raw access token string; OpenBao lookup key |
-| PKCE state | `{verifier, challenge, session_id, redirect_uri, nonce}` with 300s TTL |
-| Refresh skew | Proactive refresh window, default 300s before expiry |
+| Grok subscription | SuperGrok / X Premium+ entitlement carried by the client's xAI OAuth access token |
+| `client_oauth` | Route-less provider-sync auth method that runs entirely in the OpenCode client |
+| Grok engine | `res/opencode-plugin/workspace-gateway-grok.ts`, the client-side xAI OAuth engine |
 
 ## 2. Functional Requirements
 
-### FR-1: OAuth Handshake
+### FR-1: Gateway Route
 
 | ID | Requirement |
 |----|-------------|
-| FR-1.1 | The gateway MUST expose `GET /grok/auth/login` which generates PKCE verifier/challenge/state/nonce, stores state in OpenBao with 300s TTL, and returns a 302 or HTML with the authorize URL. |
-| FR-1.2 | The authorize URL MUST follow the official shape: `response_type=code`, `client_id`, loopback `redirect_uri=http://127.0.0.1:{port}/callback`, `scope`, `code_challenge` (S256), `state`, `nonce`, `referrer=grok-build`; it MUST NOT include `plan=`. |
-| FR-1.3 | The gateway MUST expose `/grok/auth/complete` accepting a pasted callback URL, query fragment, or bare code, and MUST perform a standard PKCE token exchange (`code_verifier` only; it MUST NOT echo `code_challenge`/`code_challenge_method`). |
-| FR-1.4 | On successful exchange the gateway MUST persist tokens in OpenBao, delete the PKCE state (single use), and return the `access_token` (JSON, or minimal copy-friendly HTML). |
-| FR-1.5 | The gateway MUST support RFC 8628 device code flow via `POST /grok/auth/device` (returns `verification_uri`, `user_code`, `device_code`, `interval`) and `POST /grok/auth/device/poll`. |
+| FR-1.1 | `relay-grok` MUST serve `/grok/*`, proxy to `api.x.ai:443` over HTTPS with `pass_host: node`, and rewrite `^/grok/(.*)` to `/v1/$1`. |
+| FR-1.2 | `relay-grok` MUST NOT attach `provider-oauth` or `key-resolver`; client credentials and request bodies MUST reach xAI unchanged. |
+| FR-1.3 | `relay-grok` MUST set `accept-encoding: identity` so SSE usage telemetry reads plaintext. |
+| FR-1.4 | `relay-grok` MUST attach `key-meta`, per-key `limit-count` (100/60s), `prometheus`, `request-id`, `http-logger`, `proxy-buffering`, `redact`, and `sse-usage`. |
 
-### FR-2: Protocol Constants
-
-| ID | Requirement |
-|----|-------------|
-| FR-2.1 | `CLIENT_ID` MUST be `b1a00492-073a-47ea-816f-4c329264a828` (official public client) unless explicitly configured otherwise. |
-| FR-2.2 | `ISSUER` MUST be `https://auth.x.ai`. Authorize/token endpoints MUST come from OIDC discovery at `/.well-known/openid-configuration`; a discovery failure MUST fail the request explicitly (no baked-in endpoints). |
-| FR-2.3 | Minimum scope MUST be `openid profile email offline_access grok-cli:access api:access`. |
-| FR-2.4 | Redirect host MUST be `127.0.0.1` with path `/callback` for the official client_id. |
-| FR-2.5 | OIDC discovery endpoints MUST be pinned to HTTPS on `x.ai` / `*.x.ai`; other endpoints MUST be rejected before sending refresh tokens. |
-
-### FR-3: Proxy Behavior
+### FR-2: Provider Definition
 
 | ID | Requirement |
 |----|-------------|
-| FR-3.1 | `relay-grok` (`/grok/*`) MUST rewrite to `/v1/*` and proxy to `api.x.ai:443` over HTTPS with `pass_host: node`. |
-| FR-3.2 | A Bearer credential starting with `xai-` MUST be passed through unchanged (console API key side door; no refresh storage). |
-| FR-3.3 | A JWT Bearer credential MUST be resolved by `sha256(credential)` or JWT `sub`; if expiring within `skew_seconds` (default 300) the gateway MUST refresh proactively and send the fresh access token upstream. |
-| FR-3.4 | After refresh rotation the gateway MUST keep accepting the originally issued access token string (hash alias to the same record); re-auth is required only when refresh fails (`invalid_grant` / 401). |
-| FR-3.5 | The plugin MUST set `X-Gateway-Key-Id`, `X-Gateway-User-Id`, optional `X-Gateway-Tenant-Id`, and `ctx.consumer.username` for downstream plugins. |
-| FR-3.6 | The plugin MUST NOT rewrite the request body; only `Authorization` and gateway meta headers change. |
-| FR-3.7 | Unknown or missing credentials MUST yield 401 with a hint to re-run login/device flow. |
+| FR-2.1 | `conf/providers/workspace-gw-grok.yaml` MUST use id `workspace-gw-grok-passthrough`, name `Workspace GW (xAI Grok Passthrough)`, provider id `grok`, route `/grok`, npm `@ai-sdk/xai`. |
+| FR-2.2 | The provider auth type MUST be `passthrough` and declare exactly one route-less method: id `grok-client-oauth`, flow `client_oauth`, engine `grok`. |
+| FR-2.3 | Model metadata and pricing MUST come from the models.dev `xai` namespace. |
 
-### FR-4: Storage
+### FR-3: OpenCode Auth Integration
 
 | ID | Requirement |
 |----|-------------|
-| FR-4.1 | PKCE pending state MUST live at `secret/data/gateway/xai-pkce/{state}` with 300s TTL. |
-| FR-4.2 | OAuth sessions MUST be stored at `secret/data/gateway/xai-tokens/{token_hash}` including `tokens`, `issued_access_token_hash`, `live_access_token_hash`, `sub`, `session_id`, `account`, discovery endpoints, and `client_id`. |
-| FR-4.3 | Secondary indexes `xai-tokens-by-sub/{sub}` and `xai-sessions/{session_id}` SHOULD point at the primary record. |
-| FR-4.4 | Concurrent refreshes SHOULD be serialized with `resty.lock` on `token_hash`/`sub`; on refresh_token rotation conflicts the session MUST be cleared and 401 returned. |
+| FR-3.1 | `res/opencode-plugin/workspace-gateway-grok.ts` MUST perform xAI OAuth entirely in the client: browser PKCE on `127.0.0.1:56121/callback` and RFC 8628 device authorization. |
+| FR-3.2 | The engine MUST register its hook and persist refreshed tokens under the gateway provider id, never the built-in `xai` id. |
+| FR-3.3 | The engine MUST NOT call the gateway for auth and MUST NOT set `baseURL`; the provider block's `options.baseURL` selects the gateway. |
+| FR-3.4 | `register_auth_plugin` MUST select the engine from the method's `engine` field, and MUST use the Anthropic engine when a `client_oauth` method has no `engine`. |
 
-### FR-5: Routes
+### FR-4: grok-build
 
 | ID | Requirement |
 |----|-------------|
-| FR-5.1 | Route `xai-auth-login` MUST serve `/grok/auth/login`. |
-| FR-5.2 | Route `xai-auth-complete` MUST serve `/grok/auth/complete` (GET, POST). |
-| FR-5.3 | Route `xai-auth-device` MUST serve `/grok/auth/device` and `/grok/auth/device/poll`. |
-| FR-5.4 | Route `relay-grok` MUST serve `/grok/*` with the existing plugin stack (`proxy-rewrite`, `key-meta`, `redact`, `sse-usage`, etc.) plus `xai-auth`; Grok routes MUST use `xai-auth` only, not `key-resolver`. |
+| FR-4.1 | grok-build MUST authenticate itself; it may point its API base at `<gateway>/grok` and pass its own `Authorization` header through the route. |
+| FR-4.2 | The gateway MUST NOT require or interpret any grok-build-specific header. |
 
 ## 3. Non-Functional Requirements
 
 | ID | Requirement |
 |----|-------------|
-| NFR-1.1 | Access and refresh tokens MUST NEVER be logged (covered by the `redact` plugin). |
-| NFR-1.2 | PKCE state MUST be single-use and expire after 300s. |
-| NFR-1.3 | The client-held access token MUST be treated as a secret equal to an API key (HTTPS only, hashed for storage paths). |
-| NFR-1.4 | OIDC discovery SHOULD be cached for 1h in a `lua_shared_dict xai_cache 5m`. |
-| NFR-1.5 | Usage/cost tracking MUST remain unchanged: OpenAI-compatible path -> `sse-usage` -> Vector -> ClickHouse, billed `cost_source = models_dev` (models.dev registry; no provider override declared). |
+| NFR-1.1 | xAI access and refresh tokens MUST NEVER traverse the gateway's auth storage or logs. |
+| NFR-1.2 | Usage/cost telemetry MUST remain OpenAI-compatible: `sse-usage` -> Vector -> ClickHouse, billed from models.dev `xai` pricing. |
+| NFR-1.3 | `cost_calc.ROUTE_PROVIDERS` MUST map `relay-grok` to `workspace-gw-grok-passthrough`. |
 
 ## 4. Constraints
 
 | ID | Constraint | Source |
 |----|------------|--------|
-| C-1 | Plugin priority 2560 (before `key-meta` 2530) | earlier xai spec §4.1 |
-| C-2 | No `vgw-` keys in the Grok OAuth flow | earlier xai spec §1.3 |
-| C-3 | Standard PKCE exchange only (no challenge echo) | earlier xai spec §3.5 |
-| C-4 | Loopback redirect only for the official public client_id | earlier xai spec §9.3 |
+| C-1 | No gateway OAuth, OpenBao token paths, or `xai-auth` plugin | Anthropic parity |
+| C-2 | Client-owned subscription token; gateway is a byte-transparent relay | Anthropic parity |
+| C-3 | Client-side auth is not imported from `projects/opencode` | repository dependency invariant |
 
-## 5. Assumptions
-
-| ID | Assumption |
-|----|------------|
-| A-1 | The official public `CLIENT_ID` remains usable by third-party tooling. |
-| A-2 | OpenBao is reachable from the APISIX worker via `OPENBAO_TOKEN`. |
-| A-3 | `/v1/chat/completions` on xAI stays OpenAI-compatible (no parser changes needed). |
-
-## 6. Open Questions
-
-| Q | Resolution |
-|---|------------|
-| Optional official `grok` external auth provider wrapper | Later enhancement: script prints status on stderr, token JSON on stdout |
-| `/v1/responses` usage parsing | Out of scope v1 |
-
-## 7. Verification Matrix
+## 5. Verification Matrix
 
 | # | Test | Maps to |
 |---|------|---------|
-| V1 | Unit: PKCE verifier/challenge generation (32 random bytes, S256) | FR-1.1 |
-| V2 | Unit: token exchange form omits challenge fields | FR-1.3 |
-| V3 | Unit: pasted callback parsing (full URL, fragment, bare code) | FR-1.3 |
-| V4 | Unit: `is_expiring` with skew | FR-3.3 |
-| V5 | Integration: device flow end-to-end against a simulated token endpoint | FR-1.5 |
-| V6 | Integration: stale access token still resolves after refresh rotation | FR-3.4 |
-| V7 | Integration: unknown Bearer yields 401 | FR-3.7 |
-| V8 | Integration: discovery endpoint pinning rejects non-x.ai hosts | FR-2.5 |
+| V1 | Config: `relay-grok` shape, no auth plugin, `/v1` rewrite, identity encoding | FR-1 |
+| V2 | Config: provider id/name/route/npm and single route-less `client_oauth` + engine | FR-2 |
+| V3 | Config: `relay-grok` in `cost_calc.ROUTE_PROVIDERS` | NFR-1.3 |
+| V4 | Plugin: hook re-key, authorize URL, device flow, refresh persistence under gateway id | FR-3 |
+| V5 | Script: `engine: grok` selects the Grok engine wrapper | FR-3.4 |
 
-## 8. Implementation Status
+## 6. Implementation Status
 
 | Item | Status | Evidence |
 |------|--------|----------|
-| FR-1.x OAuth handshake endpoints | Not implemented | no `plugins/custom/xai-auth.lua`; no `/grok/auth/*` routes in `conf/apisix.yaml` |
-| FR-2.x protocol constants module | Not implemented | no `xai_pkce.lua` / `xai_oidc.lua` in `plugins/custom/` |
-| FR-3.x proxy/refresh behavior | Not implemented | no `xai_tokens.lua` / `xai_jwt.lua` in `plugins/custom/` |
-| FR-4.x OpenBao storage | Not implemented | no `xai-*` paths referenced anywhere in repo |
-| FR-5.x routes | Not implemented | `conf/apisix.yaml` contains no `xai-auth` or `/grok` route |
-| Plugin registration | Not implemented | `conf/config.yaml` `plugins:` list contains no `xai-auth` |
-| Tests | Not implemented | no `tests/**` referencing xai/grok |
+| `relay-grok` route | Implemented | `conf/apisix.yaml`, `conf/apisix.yaml.j2` |
+| Provider definition | Implemented | `conf/providers/workspace-gw-grok.yaml` |
+| OpenCode Grok engine | Implemented | `res/opencode-plugin/workspace-gateway-grok.ts` |
+| FR-4 grok-build passthrough | Implemented | `relay-grok` accepts the client's own bearer; no grok-build-specific gateway header |
+| Engine dispatch | Implemented | `res/scripts/opencode-client-lib.sh` |
+| Cost attribution | Implemented | `plugins/custom/cost_calc.lua` |
+| Config + plugin tests | Implemented | `tests/config/test_provider_oauth_routes.sh`, `res/opencode-plugin/workspace-gateway-grok.test.ts` |

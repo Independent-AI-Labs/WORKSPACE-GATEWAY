@@ -52,6 +52,10 @@ the built-in OpenCode `anthropic` provider with a maintained community auth
 plugin running client-side, so the gateway holds no Anthropic credential. See
 [SPEC-PROVIDER-ANTHROPIC](../specifications/SPEC-PROVIDER-ANTHROPIC.md).
 
+Grok is likewise not a `provider-oauth` provider: the OpenCode Grok engine (or
+grok-build) holds the xAI subscription token and the gateway relays `/grok/*`.
+See [SPEC-PROVIDER-XAI](../specifications/SPEC-PROVIDER-XAI.md).
+
 ## provider-sync
 
 **File:** `provider-sync.lua` (235 lines); libraries
