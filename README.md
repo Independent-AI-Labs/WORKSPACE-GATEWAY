@@ -580,8 +580,11 @@ make test-live     # Run all stages including live upstream API tests
 
 The stack is owned by the systemd user unit `gateway-compose`
 (`make gw-start` installs it with linger). Start/stop/restart go through
-systemctl so an unmanaged compose stack never fights the unit's
-`Restart=always`.
+systemctl so an unmanaged compose stack never fights the unit's restart
+ownership. The unit sets `Restart=no` on purpose: recovery is owned by the
+`gateway-compose-healthcheck.timer` supervisor, which probes every 2 minutes
+and re-runs `make gw-start` (inactive unit) or `make gw-restart` (active but
+unhealthy).
 
 | Target                              | Description |
 |-------------------------------------|-------------|

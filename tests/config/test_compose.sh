@@ -78,6 +78,22 @@ assert_eq "Has etcd service" "true" "$HAS_ETCD"
 OPENBAO_BUILD=$(echo "$JSON_DATA" | jq '.services.openbao.build != null')
 assert_eq "OpenBao uses custom build (Dockerfile.openbao)" "true" "$OPENBAO_BUILD"
 
+# Locally built images must never be pulled at boot: a failed registry lookup
+# aborts a cold start (AUDIT-GATEWAY-STACK-TEARDOWN-2026-10-03 follow-up).
+APISIX_PULL_POLICY=$(echo "$JSON_DATA" | jq -r '.services.apisix.pull_policy // "unset"')
+assert_eq "APISIX build image pull_policy is never" "never" "$APISIX_PULL_POLICY"
+OPENBAO_PULL_POLICY=$(echo "$JSON_DATA" | jq -r '.services.openbao.pull_policy // "unset"')
+assert_eq "OpenBao build image pull_policy is never" "never" "$OPENBAO_PULL_POLICY"
+
+# Per-service cold starts must use --no-deps so podman-compose cannot tear down
+# the shared project pod and every container in it.
+UP_SH="$REPO_ROOT/res/scripts/gateway-compose-up.sh"
+UP_CALLS=$(grep -c 'up -d' "$UP_SH") || UP_CALLS=0
+NODEPS_CALLS=$(grep -c 'up -d --no-deps' "$UP_SH") || NODEPS_CALLS=0
+assert_eq "every cold-start up uses --no-deps" "$UP_CALLS" "$NODEPS_CALLS"
+APISIX_UP=$(grep -c 'up --no-deps --force-recreate apisix' "$UP_SH") || APISIX_UP=0
+assert_eq "APISIX foreground up uses --no-deps" "1" "$APISIX_UP"
+
 OPENBAO_VOLUME=$(echo "$JSON_DATA" | jq '[.volumes | has("openbao-data")] | any')
 assert_eq "OpenBao has persistent volume" "true" "$OPENBAO_VOLUME"
 

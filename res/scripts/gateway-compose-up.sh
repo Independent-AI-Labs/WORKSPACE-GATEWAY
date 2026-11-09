@@ -42,8 +42,13 @@ compose() {
     "$COMPOSE_CMD" --podman-path "$PODMAN_PATH" -p "$COMPOSE_PROJECT" -f "$COMPOSE_FILE" "$@"
 }
 
+# --no-deps is mandatory on every per-service start. podman-compose 1.6
+# has in_pod=true as its default, so a service-scoped `up --force-recreate` without
+# --no-deps can tear the project pod down (taking every container in it) and
+# then fail to recreate them. This script already orders dependencies
+# explicitly, so dependency reconciliation is redundant and destructive here.
 # Start ClickHouse without writers and require readiness before ingestion.
-compose up -d --force-recreate clickhouse
+compose up -d --no-deps --force-recreate clickhouse
 clickhouse_ping=""
 for _ in $(seq 1 60); do
     if clickhouse_ping="$(curl -fsS --max-time 2 http://127.0.0.1:8123/ping 2>&1)"; then
@@ -63,7 +68,7 @@ fi
 # APISIX stays in the foreground so systemd owns it directly (stop signal
 # reaches APISIX for the clean SSE drain via stop_grace_period).
 for service in vector openbao prometheus grafana etcd; do
-    compose up -d --force-recreate "$service"
+    compose up -d --no-deps --force-recreate "$service"
 done
 
-exec "$COMPOSE_CMD" --podman-path "$PODMAN_PATH" -p "$COMPOSE_PROJECT" -f "$COMPOSE_FILE" up --force-recreate apisix
+exec "$COMPOSE_CMD" --podman-path "$PODMAN_PATH" -p "$COMPOSE_PROJECT" -f "$COMPOSE_FILE" up --no-deps --force-recreate apisix

@@ -20,8 +20,34 @@
 #   2  bad invocation
 set -euo pipefail
 
-SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd "${SELF_DIR}/../.." && pwd)"
+# systemd/the host-exec guard run scripts via /proc/self/fd/N, so
+# BASH_SOURCE[0] is not the on-disk path. Resolve the real path first; fall
+# back to the unit's WorkingDirectory (the repo root) when that fails.
+_SELF="${BASH_SOURCE[0]}"
+if [ -e "${_SELF}" ]; then
+    _RESOLVED="$(readlink -f "${_SELF}")"
+    if [ -n "${_RESOLVED}" ]; then
+        _SELF="${_RESOLVED}"
+    fi
+fi
+case "${_SELF}" in
+    /proc/*) _SELF="${SHG_SCRIPT_PATH:-${_SELF}}" ;;
+esac
+SELF_DIR="$(cd "$(dirname "${_SELF}")" && pwd)" || SELF_DIR=""
+PROJECT_ROOT="${PROJECT_ROOT:-}"
+if { [ -z "${PROJECT_ROOT}" ] || [ ! -f "${PROJECT_ROOT}/Makefile" ]; } \
+    && [ -n "${SELF_DIR}" ] && [ -f "${SELF_DIR}/../../Makefile" ]; then
+    PROJECT_ROOT="$(cd "${SELF_DIR}/../.." && pwd)"
+fi
+if [ -z "${PROJECT_ROOT}" ] || [ ! -f "${PROJECT_ROOT}/Makefile" ]; then
+    if [ -f "${PWD}/Makefile" ] && [ -f "${PWD}/res/docker/docker-compose.yml" ]; then
+        PROJECT_ROOT="${PWD}"
+    fi
+fi
+if [ ! -f "${PROJECT_ROOT}/Makefile" ]; then
+    echo "ERROR: cannot resolve the gateway project root (cwd ${PWD}); set PROJECT_ROOT" >&2
+    exit 2
+fi
 
 GATEWAY_UNIT="${GATEWAY_UNIT:-gateway-compose.service}"
 APISIX_URL="${GATEWAY_APISIX_URL:-http://localhost:9080/}"
@@ -31,6 +57,8 @@ BUDGET_SECS="${GATEWAY_HEALTHCHECK_BUDGET:-300}"
 # ponytail: fixed per-attempt bound. A cold boot can consume one attempt; the
 # remaining attempts cover it. Raise if the stack's start time grows past this.
 ATTEMPT_TIMEOUT="${GATEWAY_HEALTHCHECK_ATTEMPT_TIMEOUT:-90}"
+# A full recreate + config apply (gw-restart) takes longer than a gw-start.
+RESTART_TIMEOUT="${GATEWAY_HEALTHCHECK_RESTART_TIMEOUT:-240}"
 PROBE_LOG="${GATEWAY_HEALTHCHECK_LOG:-/var/tmp/workspace-gateway-healthcheck.log}"
 # Remote delivery is owned by WORKSPACE-STREAMS (mail channel). Until its
 # himalaya config + OpenBao notify credentials are provisioned the call is
@@ -75,11 +103,23 @@ recover() {
             log "recovery budget ${BUDGET_SECS}s exhausted before attempt ${attempt}"
             return 1
         fi
-        log "recovery attempt ${attempt}/${MAX_ATTEMPTS} (elapsed ${elapsed}s): make gw-start"
+        # An "active" unit can still be unhealthy: the foreground up script may
+        # be hung (e.g. a build/pull) while every container is gone. `make
+        # gw-start` is a no-op for an active unit, so escalate to gw-restart.
+        action="gw-start"
+        action_timeout="${ATTEMPT_TIMEOUT}"
+        if ! unit_state="$(systemctl --user is-active "${GATEWAY_UNIT}")"; then
+            unit_state="${unit_state:-unknown}"
+        fi
+        if [[ "${unit_state}" == "active" || "${unit_state}" == "activating" || "${unit_state}" == "reloading" ]]; then
+            action="gw-restart"
+            action_timeout="${RESTART_TIMEOUT}"
+        fi
+        log "recovery attempt ${attempt}/${MAX_ATTEMPTS} (elapsed ${elapsed}s, unit ${unit_state}): make ${action}"
         sendrc=0
-        timeout "${ATTEMPT_TIMEOUT}" make -C "${PROJECT_ROOT}" gw-start || sendrc=$?
+        timeout "${action_timeout}" make -C "${PROJECT_ROOT}" "${action}" || sendrc=$?
         if (( sendrc != 0 )); then
-            log "make gw-start returned status ${sendrc} (attempt ${attempt}); re-probing"
+            log "make ${action} returned status ${sendrc} (attempt ${attempt}); re-probing"
         fi
         if probe; then
             log "recovered after ${attempt} attempt(s)"

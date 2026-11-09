@@ -11,6 +11,10 @@ services:
     build:
       context: ../..
       dockerfile: res/docker/Dockerfile.apisix
+    # Locally built image: never pull it from a registry at boot. Without this
+    # podman-compose can attempt a pull for the generated image name and abort
+    # the cold start when the registry lookup fails.
+    pull_policy: never
     ports:
       - "9080:9080"
       - "9443:9443"
@@ -170,6 +174,8 @@ services:
     build:
       context: ../..
       dockerfile: res/docker/Dockerfile.openbao
+    # Locally built image: never pull it from a registry at boot (see apisix).
+    pull_policy: never
     container_name: gw-openbao
     volumes:
       - ../../conf/openbao.hcl:/openbao/config/openbao.hcl:ro

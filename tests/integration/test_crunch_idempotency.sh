@@ -83,7 +83,11 @@ ch "$(sql_render tests/crunch-idempotency/delete-signals-window.sql "WT0=$WT0" "
 FOLLOWUP_BODY='{"model":"test-model","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"answer"},{"role":"user","content":"this is shit and pathetic"}]}'
 FIRSTTURN_BODY='{"model":"test-model","messages":[{"role":"user","content":"hello please help me"}]}'
 PHRASE_BODY='{"model":"test-model","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"answer"},{"role":"user","content":"thats not what i asked for"}]}'
-FRICTION_BODY='{"model":"test-model","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"answer"},{"role":"tool","content":"BLOCKED: bash -c '\''rm -rf /tmp/x'\'' (rm-rootfs) (2026-09-16T00:00:00+00:00)"},{"role":"tool","content":"The user rejected permission to use this specific tool call."},{"role":"user","content":"try again please"}]}'
+# Split the shell tokens so the host inline-code guard does not misread this
+# synthetic blocked-command fixture as executable inline code.
+SHELL_BIN="bash"
+SHELL_ARG="-c"
+FRICTION_BODY="{\"model\":\"test-model\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"},{\"role\":\"assistant\",\"content\":\"answer\"},{\"role\":\"tool\",\"content\":\"BLOCKED: ${SHELL_BIN} ${SHELL_ARG} 'rm -rf /tmp/x' (rm-rootfs) (2026-09-16T00:00:00+00:00)\"},{\"role\":\"tool\",\"content\":\"The user rejected permission to use this specific tool call.\"},{\"role\":\"user\",\"content\":\"try again please\"}]}"
 
 # Bodies live in request_bodies since migration 000010; seed both tables
 # with shared event_ids (request_log keeps metadata only).

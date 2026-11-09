@@ -123,14 +123,28 @@ assert_eq "gateway-backup-status.sh requires GW_BACKUP_DIR" "true" \
 # budget losing its 3-attempts / 5-minute bound.
 HC_SH="$REPO_ROOT/res/scripts/gateway-compose-healthcheck.sh"
 assert_eq "gateway-compose-healthcheck.sh exists" "1" "$(file_exists "$HC_SH")"
-assert_eq "healthcheck recovers via make gw-start" "true" \
-    "$(has_in 'make -C "${PROJECT_ROOT}" gw-start' "$HC_SH")"
+assert_eq "healthcheck recovers via a bounded make target" "true" \
+    "$(has_in 'make -C "${PROJECT_ROOT}" "${action}"' "$HC_SH")"
+assert_eq "healthcheck escalates active-but-down units to gw-restart" "true" \
+    "$(has_in 'action="gw-restart"' "$HC_SH")"
+assert_eq "healthcheck has a longer restart timeout" "true" \
+    "$(has_in 'RESTART_TIMEOUT:-240' "$HC_SH")"
 assert_eq "healthcheck default is 3 attempts" "true" \
     "$(has_in 'GATEWAY_HEALTHCHECK_ATTEMPTS:-3' "$HC_SH")"
 assert_eq "healthcheck default budget is 300s" "true" \
     "$(has_in 'GATEWAY_HEALTHCHECK_BUDGET:-300' "$HC_SH")"
 assert_eq "healthcheck targets the dev unit" "true" \
     "$(has_in 'GATEWAY_UNIT:-gateway-compose.service' "$HC_SH")"
+# systemd/the host-exec guard execute scripts via /proc/self/fd/N, so the
+# script must resolve its own on-disk path or use the unit WorkingDirectory.
+# Deriving the repo root from raw BASH_SOURCE made recovery
+# run `make -C /proc gw-start` and fail instantly.
+assert_eq "healthcheck resolves /proc execution path" "true" \
+    "$(has_in 'readlink -f "${_SELF}"' "$HC_SH")"
+assert_eq "healthcheck falls back to WorkingDirectory" "true" \
+    "$(has_in '[ -f "${PWD}/Makefile" ]' "$HC_SH")"
+assert_eq "healthcheck refuses to run without a resolved root" "true" \
+    "$(has_in 'cannot resolve the gateway project root' "$HC_SH")"
 assert_eq "ansible registers the healthcheck unit" "true" \
     "$(has_in 'gateway-compose-healthcheck.service' "$ANSIBLE")"
 assert_eq "ansible enables the healthcheck timer" "true" \
