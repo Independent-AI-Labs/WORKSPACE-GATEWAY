@@ -5,6 +5,7 @@ const OUR_ID = "workspace-gw-anthropic-coding-plan-passthrough"
 const LOGIN_ID = "anthropic"
 const originalFetch = globalThis.fetch
 const originalBaseUrl = process.env.ANTHROPIC_BASE_URL
+const originalClaudeCodeVersion = process.env.ANTHROPIC_CLAUDE_CODE_VERSION
 
 type SetCall = { path?: { id?: string }; body?: { type?: string } }
 
@@ -43,12 +44,15 @@ function oauthAuth(overrides: Record<string, unknown> = {}) {
 describe("workspace gateway anthropic-plan plugin", () => {
   beforeEach(() => {
     delete process.env.ANTHROPIC_BASE_URL
+    delete process.env.ANTHROPIC_CLAUDE_CODE_VERSION
   })
 
   afterEach(() => {
     globalThis.fetch = originalFetch
     if (originalBaseUrl === undefined) delete process.env.ANTHROPIC_BASE_URL
     else process.env.ANTHROPIC_BASE_URL = originalBaseUrl
+    if (originalClaudeCodeVersion === undefined) delete process.env.ANTHROPIC_CLAUDE_CODE_VERSION
+    else process.env.ANTHROPIC_CLAUDE_CODE_VERSION = originalClaudeCodeVersion
   })
 
   it("re-keys the community OAuth hook to the gateway provider id", async () => {
@@ -59,6 +63,17 @@ describe("workspace gateway anthropic-plan plugin", () => {
 
   it("requires a provider option", async () => {
     await expect(plugin(makeInput({}), {})).rejects.toThrow("requires a provider option")
+  })
+
+  it("reports a Claude Code version new enough for current models", async () => {
+    await plugin(makeInput({}), { provider: OUR_ID })
+    expect(process.env.ANTHROPIC_CLAUDE_CODE_VERSION).toBe("2.1.290")
+  })
+
+  it("keeps a caller-supplied Claude Code version", async () => {
+    process.env.ANTHROPIC_CLAUDE_CODE_VERSION = "2.2.0"
+    await plugin(makeInput({}), { provider: OUR_ID })
+    expect(process.env.ANTHROPIC_CLAUDE_CODE_VERSION).toBe("2.2.0")
   })
 
   it("adds ?beta=true for prefixed /v1/messages and keeps the gateway origin", async () => {

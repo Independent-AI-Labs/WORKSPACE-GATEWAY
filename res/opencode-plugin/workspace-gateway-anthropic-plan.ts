@@ -19,6 +19,13 @@ import type { Hooks, Plugin, PluginInput, PluginOptions } from "@opencode-ai/plu
 // ponytail: re-keys a pinned external plugin (1.8.5); bump-and-retest if that
 // plugin changes its hardcoded provider id or URL-rewrite contract.
 
+// The pinned community plugin reports Claude Code 2.1.280 via the user-agent
+// and billing header. Anthropic gates newer models on a minimum client
+// version (Opus 5.5 / Fable 5.2 require 2.1.290+), so default the override
+// here. A caller-supplied ANTHROPIC_CLAUDE_CODE_VERSION still wins.
+const CLAUDE_CODE_VERSION_ENV = "ANTHROPIC_CLAUDE_CODE_VERSION"
+const MIN_CLAUDE_CODE_VERSION = "2.1.290"
+
 type Options = PluginOptions & {
   provider?: string
   gateway?: string
@@ -65,6 +72,10 @@ export const WorkspaceAnthropicPlanPlugin: Plugin = async (input, rawOptions) =>
   const options = rawOptions as Options
   const provider = options.provider
   if (!provider) throw new Error("workspace-gateway-anthropic-plan requires a provider option")
+
+  if (!process.env[CLAUDE_CODE_VERSION_ENV]) {
+    process.env[CLAUDE_CODE_VERSION_ENV] = MIN_CLAUDE_CODE_VERSION
+  }
 
   const hooks: Hooks = await AnthropicAuthPlugin(
     { ...input, client: providerScopedClient(input.client, provider) },

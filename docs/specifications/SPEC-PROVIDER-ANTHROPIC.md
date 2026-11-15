@@ -185,7 +185,7 @@ auth:
       flow: client_oauth
       label: "Claude Pro/Max"
 options: { headers: { X-Tenant-ID: default, X-User-ID: agent } }
-context_limit_ceiling: 256000
+context_limit_ceiling: 384000
 model_source: { type: models_dev_provider, provider: anthropic }
 pricing: { source: { type: models_dev, provider: anthropic }, missing_policy: unknown }
 ```
