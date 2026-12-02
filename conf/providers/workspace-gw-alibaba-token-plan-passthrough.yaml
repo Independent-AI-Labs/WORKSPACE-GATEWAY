@@ -20,4 +20,28 @@ pricing:
   source:
     type: models_dev
     provider: alibaba-token-plan
+  # The token-plan namespace on models.dev is subscription-priced (all zero).
+  # Bill qwen4-max / qwen3.8-max at the published pay-as-you-go alibaba rates
+  # instead. DeepSeek flash snapshots (incl. the 1017 date variant, absent from
+  # models.dev) bill at the same published deepseek flash list rates so the
+  # two snapshots carry one price.
+  overrides:
+    qwen4-max:
+      input: 1.5
+      output: 4.5
+      cache_read: 0.075
+      cache_write: 1.875
+    qwen3.8-max:
+      input: 2
+      output: 6
+      cache_read: 0.25
+      cache_write: 2.5
+    deepseek-v4.1-flash:
+      input: 0.15
+      output: 0.6
+      cache_read: 0.003
+    deepseek-v4.1-flash-1017:
+      input: 0.15
+      output: 0.6
+      cache_read: 0.003
   missing_policy: unknown

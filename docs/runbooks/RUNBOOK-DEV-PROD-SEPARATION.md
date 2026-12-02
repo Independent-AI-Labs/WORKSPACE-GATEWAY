@@ -49,7 +49,7 @@ Only the compose project changes.
 - [x] `res/scripts/gateway-compose-up.sh`: passes `-p`.
 - [x] `res/scripts/drain-apisix.sh`: default container `gw-apisix`.
 - [x] `Makefile`: `gw-shell` execs `gw-apisix`.
-- [x] `res/ansible/dev.yml` (`-p` + container vars), `res/ansible/compose.yml`
+- [x] `res/scripts/gateway-apply.sh` (`-p` + container vars), `res/scripts/gateway-systemd.sh`
       (status filter), `res/ansible/services.yml` (container list).
 - [x] `res/scripts/crunch-usefulness.sh`, `res/scripts/recalc-costs.sh`:
       apisix lookup filter.

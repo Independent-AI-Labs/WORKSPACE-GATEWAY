@@ -8,6 +8,8 @@ name: workspace-gateway-dev
 services:
   apisix:
     container_name: gw-apisix
+    cpus: 8
+    mem_limit: 8g
     build:
       context: ../..
       dockerfile: res/docker/Dockerfile.apisix
@@ -54,6 +56,8 @@ services:
       - ../../plugins/custom/redact.lua:/usr/local/apisix/apisix/plugins/redact.lua:ro
       - ../../plugins/custom/redact_lib.lua:/usr/local/apisix/apisix/plugins/redact_lib.lua:ro
       - ../../plugins/custom/redact_walk.lua:/usr/local/apisix/apisix/plugins/redact_walk.lua:ro
+      - ../../plugins/custom/thinking-display.lua:/usr/local/apisix/apisix/plugins/thinking-display.lua:ro
+      - ../../plugins/custom/thinking_display_lib.lua:/usr/local/apisix/apisix/plugins/thinking_display_lib.lua:ro
     env_file:
       - ../../.env
     healthcheck:
@@ -85,6 +89,10 @@ services:
   clickhouse:
     image: clickhouse/clickhouse-server@sha256:b002e56ed5c16e224c312527f6fcba7e77216fec5d7a88a7828f59efc614feb5
     container_name: gw-clickhouse
+    # Resource isolation (AUDIT-PROVISIONING-2026-11-29 item 3): background
+    # merges/mutations must never saturate the whole host.
+    cpus: 16
+    mem_limit: 32g
     healthcheck:
       test: ["CMD-SHELL", "echo 'SELECT 1' | clickhouse-client --password \"$$CLICKHOUSE_PASSWORD\" >/dev/null"]
       interval: 5s
@@ -117,7 +125,7 @@ services:
 
   # One-shot schema migration runner (golang-migrate, ClickHouse-KB-recommended).
   # Pinned image; restart:no so it exits after applying migrations.
-  # Invoked by res/ansible/dev.yml AFTER init.sql (healthcheck-gated) and by
+  # Invoked by res/scripts/gateway-apply.sh AFTER init.sql (healthcheck-gated) and by
   # `make ch-migrate` / `make ch-migrate-status`. Uses the ClickHouse NATIVE
   # protocol (port 9000, not HTTP 8123) - golang-migrate's `clickhouse://`
   # scheme maps to the native protocol. Connects via compose DNS
@@ -129,6 +137,8 @@ services:
     profiles: [migration]
     image: migrate/migrate@sha256:cc4ad8e19d66791e3689405d9a028ce6e9614f32032db14acda1469f7201d6e4
     container_name: gw-migrate
+    cpus: 2
+    mem_limit: 1g
     depends_on:
       clickhouse:
         condition: service_healthy
@@ -150,6 +160,8 @@ services:
   vector:
     image: timberio/vector@sha256:1163571c8b59ab6755c1b5488bb2f129151c3b72130ad0500b10420fcc504d9d
     container_name: gw-vector
+    cpus: 4
+    mem_limit: 4g
     command: ["--config", "/etc/vector/vector.toml"]
     # Host-journal access for the WORKSPACE-RP service_log source (W8). The
     # caller must be in the systemd-journal group; keep-groups carries that
@@ -177,9 +189,14 @@ services:
     # Locally built image: never pull it from a registry at boot (see apisix).
     pull_policy: never
     container_name: gw-openbao
+    cpus: 1
+    mem_limit: 1g
     volumes:
       - ../../conf/openbao.hcl:/openbao/config/openbao.hcl:ro
-      - openbao-data:/openbao/data
+      # Secrets at rest MUST be encrypted (AUDIT-PROVISIONING item 2):
+      # OpenBao's file backend does not self-encrypt, so its data lives on
+      # the LUKS-encrypted root, not the unencrypted ws-fast telemetry disk.
+      - ${HOME}/.local/share/gateway-secrets/openbao:/openbao/data
     env_file:
       - ../../.env
     environment:
@@ -198,9 +215,12 @@ services:
   prometheus:
     image: prom/prometheus@sha256:5ce7540c3c00ef4ab0c9d2c995c6a5b9c421f44b4a115d97a2c7af3b1c21cbb0
     container_name: gw-prometheus
+    cpus: 4
+    mem_limit: 4g
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=15d'
       - '--web.enable-lifecycle'
     volumes:
       - ../../conf/prometheus.yml:/etc/prometheus/prometheus.yml:ro
@@ -215,8 +235,10 @@ services:
       gw-metrics: {}
 
   grafana:
-    image: grafana/grafana-oss:13.0.2
+    image: grafana/grafana-oss@sha256:5dad0df181cb644a14e13617b913b261a54f7d4fd4510721dba420929f35bea2
     container_name: gw-grafana
+    cpus: 2
+    mem_limit: 2g
     env_file:
       - ../../.env
     environment:
@@ -270,6 +292,8 @@ services:
   etcd:
     image: quay.io/coreos/etcd@sha256:fb5f961035e5263b31fe103e57b645fa23e612c9d58118a8548eb160fedecb55
     container_name: gw-etcd
+    cpus: 2
+    mem_limit: 2g
     entrypoint: /usr/local/bin/etcd
     command:
       - --advertise-client-urls=http://etcd:2379
@@ -286,14 +310,17 @@ services:
       timeout: 5s
       retries: 12
     volumes:
-      - etcd-data:/etcd-data
+      # Secrets at rest on the LUKS-encrypted root (AUDIT-PROVISIONING item 2).
+      - ${HOME}/.local/share/gateway-secrets/etcd:/etcd-data
     restart: unless-stopped
     networks:
       gw-etcd: {}
 
 # Runtime names pinned to the existing docker_* volumes so renaming the
 # project reuses the data in place (no export/import). Fresh installs create
-# volumes with these literal names.
+# volumes with these literal names. openbao/etcd are NOT named volumes: their
+# data is bind-mounted from the encrypted root (secrets at rest,
+# AUDIT-PROVISIONING-2026-11-29 item 2).
 volumes:
   clickhouse-data:
     name: docker_clickhouse-data
@@ -301,10 +328,6 @@ volumes:
     name: docker_prometheus-data
   grafana-data:
     name: docker_grafana-data
-  openbao-data:
-    name: docker_openbao-data
-  etcd-data:
-    name: docker_etcd-data
 
 # Security segmentation (REQ-SECURITY-HARDENING FR-6): static subnets so
 # user/grant HOST restrictions and the Grafana auth-proxy whitelist bind to

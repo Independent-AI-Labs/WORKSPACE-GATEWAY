@@ -1,8 +1,8 @@
 [Unit]
-Description=Probe the WORKSPACE-GATEWAY dev stack every 2 minutes and recover if down
+Description=Probe the WORKSPACE-GATEWAY dev stack every 5 minutes and recover if down
 
 [Timer]
-OnCalendar=*:0/2
+OnCalendar=*:0/5
 Persistent=true
 RandomizedDelaySec=30
 Unit=gateway-compose-healthcheck.service

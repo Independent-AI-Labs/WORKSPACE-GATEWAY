@@ -1,0 +1,22 @@
+[Unit]
+Description=WORKSPACE-GATEWAY score v2 data refresh (purpose tags + session facts)
+Documentation=file://{{ project_root }}/docs/audits/AUDIT-SCORING-2026-11-29.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory={{ project_root }}
+ExecStart={{ project_root }}/res/scripts/refit-score.sh
+EnvironmentFile={{ project_root }}/.env
+Environment=CLICKHOUSE_HOST=localhost
+Environment=CLICKHOUSE_PORT=8123
+# Fit must never freeze the host (AUDIT-PROVISIONING-2026-11-29):
+# idle CPU + I/O priority, spill files off the encrypted root.
+Nice=19
+IOSchedulingClass=idle
+Environment=TMPDIR=/mnt/ws-fast/tmp
+SyslogIdentifier=gateway-score-refit
+# NoNewPrivileges and PrivateTmp are intentionally absent: the host-exec
+# shell guard execs /bin/bash through its file capability, and both unit
+# settings made the guard refuse (exit 3).

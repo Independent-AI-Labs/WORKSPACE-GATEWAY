@@ -2,7 +2,6 @@
 # migrate-opencode-stats.sh - Backfill opencode SQLite stats into ClickHouse.
 # Docs: docs/specifications/SPEC-STATS-MIGRATION.md (field maps, dedup keys).
 set -euo pipefail
-
 _SELF="${BASH_SOURCE[0]}"
 if [ -n "${SHG_SCRIPT_PATH:-}" ]; then
     _SELF="$SHG_SCRIPT_PATH"
@@ -26,35 +25,48 @@ export REPO_ROOT
 source "$REPO_ROOT/res/scripts/lib-sql.sh" || exit 1
 # shellcheck source=/dev/null
 source "$REPO_ROOT/res/scripts/lib-ch.sh" || exit 1
-
 DRY_RUN=false
 FORCE=false
+COMPARE_ONLY=false
+REPORT_FILE=""
 BACKUP_DIR=""
 PRICING_FILE=""
 CH_URL="${CLICKHOUSE_URL:-http://localhost:8123}"
 DB="${DATABASE:-llm_gateway}"
 BATCH_SIZE="${BATCH_SIZE:-5000}"
-OPENCODE_DBS="${OPENCODE_DBS:-$HOME/.local/share/opencode/opencode.db:$HOME/.local/share/opencode/opencode-dev.db}"
+# Revised opencode layout shards the store per project (shard-*.db indexed by
+# shards.tsv). Default discovery enumerates every shard plus the old
+# monolithic DBs when present; OPENCODE_DBS (colon-separated) still overrides.
+OPENCODE_DATA_DIR="${OPENCODE_DATA_DIR:-$HOME/.local/share/opencode}"
+if [ -z "${OPENCODE_DBS:-}" ]; then
+    _dbs=""
+    for _f in "$OPENCODE_DATA_DIR"/shard-*.db; do
+        [ -f "$_f" ] || continue
+        _dbs="${_dbs:+$_dbs:}$_f"
+    done
+    for _f in "$OPENCODE_DATA_DIR/opencode.db" "$OPENCODE_DATA_DIR/opencode-dev.db"; do
+        [ -f "$_f" ] && _dbs="${_dbs:+$_dbs:}$_f"
+    done
+    OPENCODE_DBS="$_dbs"
+fi
 MODELS_DEV_URL="${MODELS_DEV_URL:-https://models.dev/api.json}"
-
 # Authenticated ops access (REQ-SECURITY-HARDENING FR-1.3); no unauthenticated access.
 CH_OPS_USER="${CH_OPS_USER:-ops_admin}"
 : "${CH_OPS_PASSWORD:?CH_OPS_PASSWORD not set (source repo .env)}"
-
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --dry-run) DRY_RUN=true; shift ;;
         --force) FORCE=true; shift ;;
+        --compare-only) COMPARE_ONLY=true; shift ;;
+        --report-file) REPORT_FILE="$2"; shift 2 ;;
         --clickhouse-url) CH_URL="$2"; shift 2 ;;
         --backup-dir) BACKUP_DIR="$2"; shift 2 ;;
         --pricing-file) PRICING_FILE="$2"; shift 2 ;;
-        *) echo "Usage: $(basename "$0") [--dry-run] [--force] [--clickhouse-url <url>] [--backup-dir <dir>] [--pricing-file <models.dev.json>]" >&2; exit 2 ;;
+        *) echo "Usage: $(basename "$0") [--dry-run] [--force] [--compare-only] [--report-file <path>] [--clickhouse-url <url>] [--backup-dir <dir>] [--pricing-file <models.dev.json>]" >&2; exit 2 ;;
     esac
 done
-
 TMPD="$(mktemp -d)"
 trap 'rm -rf "$TMPD"' EXIT
-
 # Stage timing to stderr: identifies hot spots on the multi-GB real DB
 # (dry-run output on stdout is untouched).
 _MARK_T=$(date +%s%3N)
@@ -64,7 +76,6 @@ mark() {
     echo "[TIME] $1 $((n - _MARK_T))ms" >&2
     _MARK_T=$n
 }
-
 ch() {
     local code
     if ! code=$(printf '%s' "$1" | ch_curl -sS --max-time 300 -o "$TMPD/resp.txt" -w '%{http_code}' \
@@ -79,13 +90,11 @@ ch() {
     fi
     cat "$TMPD/resp.txt"
 }
-
 # ---------------------------------------------------------------- registry
 awk '
   /^  [^ ]/  { cur=$1; sub(/:$/,"",cur) }
   /^      - /{ print cur "\t" $2 }
 ' "$REPO_ROOT/conf/model-registry.yaml" > "$TMPD/aliases.tsv"
-
 # ------------------------------------------------------- provider aliases
 # Prior provider ids -> canonical gateway id, parsed from cost_calc.lua
 # (single source of truth). Ids that are neither canonical nor a known
@@ -102,7 +111,6 @@ awk '
     }
   }
 ' "$REPO_ROOT/plugins/custom/cost_calc.lua" > "$TMPD/provider_aliases.tsv"
-
 # ------------------------------------------- gateway provider declarations
 # Each gateway provider declares its models.dev cost provider and its HTTP
 # route in conf/providers/*.yaml (pricing.source.type/provider, route).
@@ -122,13 +130,11 @@ for f in "$REPO_ROOT"/conf/providers/*.yaml; do
         END { printf "%s\t%s\t%s\t%s\n", id, route, t, v }
     ' "$f" >> "$TMPD/gateway_providers.tsv"
 done
-
 # Historical direct (non-gateway) providers priced at an equivalent
 # models.dev provider. Explicit and reviewable, never inferred:
 #   zai-coding-plan publishes only zero rates on models.dev (flat-fee
 #   plan), so it is priced at the PAYG-equivalent provider zai.
 printf 'zai-coding-plan\tzai\n' > "$TMPD/direct_pricing.tsv"
-
 # ---------------------------------------------------------------- pricing
 # models.dev per-1M-token rates, flattened to:
 #   models_dev_provider \t model(lower) \t input \t output \t cache_read \t
@@ -147,7 +153,6 @@ elif [ ! -f "$PRICING_FILE" ]; then
     echo "[FAIL] pricing file not found: $PRICING_FILE" >&2
     exit 1
 fi
-
 jq -r '
     to_entries[] | .key as $p |
     (.value.models // {}) | to_entries[] | .key as $m |
@@ -156,7 +161,6 @@ jq -r '
      (.cache_read // 0), (.cache_write // 0), (.reasoning // 0)] | @tsv
 ' "$PRICING_FILE" > "$TMPD/pricing.tsv"
 echo "[INFO] pricing entries: $(wc -l < "$TMPD/pricing.tsv")" >&2
-
 # ---------------------------------------------------------------- extract
 # parts stream: message_id \t session_id \t part_tc_ms \t hex("type:text")
 #               \t text_bytes   (all roles, ordered by message_id, part.id)
@@ -168,17 +172,15 @@ echo "[INFO] pricing entries: $(wc -l < "$TMPD/pricing.tsv")" >&2
 : > "$TMPD/roles.tsv"
 : > "$TMPD/usermark.tsv"
 : > "$TMPD/firstpart.tsv"
-
 extract_opencode_rows "$OPENCODE_DBS" "$TMPD"
-
 mark "extract"
 EXTRACTED=$(wc -l < "$TMPD/msg.tsv")
+echo "[INFO] opencode sources: $(awk -F':' '{print NF}' <<< "$OPENCODE_DBS") db(s)" >&2
 echo "[INFO] extracted $EXTRACTED assistant message(s)" >&2
 if [ "$EXTRACTED" -eq 0 ]; then
     echo "[OK] nothing to do"
     exit 0
 fi
-
 # ------------------------------------------------------------ join + map
 # out fields: 1 msg_id 2 session_id 3 tc_ms 4 provider_raw 5 model_raw
 # 6 model_canon 7 cost 8 input 9 output 10 reasoning 11 cached 12 agent
@@ -197,9 +199,7 @@ awk -F'\t' -v OFS='\t' '
         print $1,$2,$3,$4,$5,c,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,hash[$1],bytes[$1]+0,$16,$17,pp,$18
     }
 ' "$TMPD/aliases.tsv" "$TMPD/provider_aliases.tsv" "$TMPD/hash.tsv" "$TMPD/msg.tsv" > "$TMPD/joined.tsv"
-
 mark "join"
-
 # ------------------------------------------------- natural-key dedup
 # key: session_id, provider, model_raw, tc, content_hash ; keep min msg_id
 sort -t $'\t' -k2,2 -k4,4 -k5,5 -k3,3n -k17,17 -k1,1 "$TMPD/joined.tsv" \
@@ -207,9 +207,52 @@ sort -t $'\t' -k2,2 -k4,4 -k5,5 -k3,3n -k17,17 -k1,1 "$TMPD/joined.tsv" \
      k=$2 FS $4 FS $5 FS $3 FS $17
      if (!(k in seen)) { seen[k]=1; print }
    }' > "$TMPD/dedup.tsv"
-
 mark "dedup"
-
+# ------------------------------------------------- compare-only report
+# Messages present in the opencode SQLite shards but absent from the gateway:
+# neither migrated (ocm_<msg_id> in usage_log) nor live (request_log row with
+# the same session + canonical model within 5 s of the message start).
+if $COMPARE_ONLY; then
+    KEPT=$(wc -l < "$TMPD/dedup.tsv")
+    MIN_MS=$(awk -F'\t' 'NR==1 || $3+0 < m { m=$3+0 } END { print m+0 }' "$TMPD/dedup.tsv")
+    FROM_TS="$(date -u -d "@$((MIN_MS / 1000))" '+%F %T')"
+    ch "$(sql_render ops/migrate-opencode-stats/compare-migrated-ids.sql DB="$DB")" > "$TMPD/migrated_ids.tsv"
+    ch "$(sql_render ops/migrate-opencode-stats/compare-live-coverage.sql DB="$DB" FROM_TS="$FROM_TS")" > "$TMPD/live_coverage.tsv"
+    [ -n "$REPORT_FILE" ] || REPORT_FILE="${TMPDIR:-/tmp}/opencode-missing-messages.tsv"
+    awk -F'\t' -v OFS='\t' -v report="$REPORT_FILE" '
+        NR==FNR { mig[$1]=1; next }
+        FILENAME==ARGV[2] {
+            n[$1]++; lts[$1, n[$1]]=$3+0; lmodel[$1, n[$1]]=$2
+            next
+        }
+        {
+            id=$1; s=$2; tc=$3+0; mc=$6
+            if (("ocm_" id) in mig) { cm++; next }
+            live=0
+            for (i=1; i<=n[s]; i++) {
+                if (lmodel[s, i] == mc && (lts[s, i] - tc <= 5000) && (tc - lts[s, i] <= 5000)) { live=1; break }
+            }
+            if (live) { cl++; next }
+            missing++
+            proj=$13; if (proj == "") proj="(none)"
+            byproj[proj]++; bymodel[mc]++
+            print id, s, proj, mc, $21, $16, $8, $9, $19 > report
+        }
+        END {
+            printf "[COMPARE] source messages (deduped): %d\n", FNR
+            printf "[COMPARE] covered migrated (ocm_): %d\n", cm+0
+            printf "[COMPARE] covered live (session+model+/-5s): %d\n", cl+0
+            printf "[COMPARE] MISSING from gateway: %d\n", missing+0
+            printf "[COMPARE] full list: %s\n", report
+            print "[COMPARE] missing by project:"
+            for (p in byproj) printf "  %s\t%d\n", p, byproj[p]
+            print "[COMPARE] missing by model:"
+            for (m in bymodel) printf "  %s\t%d\n", m, bymodel[m]
+        }
+    ' "$TMPD/migrated_ids.tsv" "$TMPD/live_coverage.tsv" "$TMPD/dedup.tsv"
+    mark "compare"
+    exit 0
+fi
 # ------------------------------------- pseudo request_size (context bytes)
 # request_size = session content bytes (text/reasoning parts, all roles -
 # user parts are the prompt) with part.time_created < message.time_created,
@@ -236,9 +279,7 @@ awk -F'\t' -v OFS='\t' '
         print $1, a, $18
     }
 ' "$TMPD/dedup.tsv" "$TMPD/joined.tsv" "$TMPD/ps.sorted" "$TMPD/ds.sorted" > "$TMPD/sizes.tsv"
-
 mark "sizes"
-
 # ------------------------------------- req_body synthesis inputs
 # Per request: prior assistant-turn count (is_followup), last user prompt
 # text, and prior marker texts (guard blocks / permission rejections).
@@ -246,7 +287,6 @@ mark "sizes"
 # messages (dropped by the natural-key dedup) are excluded here too.
 LC_ALL=C sort -t $'\t' -k2,2 -k3,3n "$TMPD/roles.tsv" > "$TMPD/ro.sorted"
 LC_ALL=C sort -t $'\t' -k2,2 -k3,3n "$TMPD/usermark.tsv" > "$TMPD/um.sorted"
-
 awk -F'\t' -v OFS='\t' '
     NR==FNR { keep[$1]=1; next }
     FILENAME==ARGV[2] { if (!($1 in keep)) drop[$1]=1; next }
@@ -268,9 +308,7 @@ awk -F'\t' -v OFS='\t' '
         print $1, a
     }
 ' "$TMPD/dedup.tsv" "$TMPD/joined.tsv" "$TMPD/ro.sorted" "$TMPD/ds.sorted" > "$TMPD/rolecounts.tsv"
-
 mark "rolecounts"
-
 awk -F'\t' -v OFS='\t' '
     NR==FNR { keep[$1]=1; next }
     FILENAME==ARGV[2] { if (!($1 in keep)) drop[$1]=1; next }
@@ -293,18 +331,14 @@ awk -F'\t' -v OFS='\t' '
         print $1, lu, substr(mk, 1, 131072)
     }
 ' "$TMPD/dedup.tsv" "$TMPD/joined.tsv" "$TMPD/um.sorted" "$TMPD/ds.sorted" > "$TMPD/umcounts.tsv"
-
 mark "umcounts"
-
 KEPT=$(wc -l < "$TMPD/dedup.tsv")
 DUPES=$((EXTRACTED - KEPT))
 echo "[INFO] source duplicates collapsed: $DUPES; to migrate: $KEPT" >&2
-
 TTL_EXPIRED=$(awk -F'\t' -v cutoff="$(( $(date +%s) - 397*86400 ))" \
     '$3 < cutoff*1000 {n++} END{print n+0}' "$TMPD/dedup.tsv")
 [ "$TTL_EXPIRED" -gt 0 ] && \
     echo "[WARN] $TTL_EXPIRED row(s) older than 13-month TTL will be expired by ClickHouse" >&2
-
 # ------------------------------------------------- row materialization
 # usage fields: event_id request_id model model_raw pt ct tt rt cached
 #               aborted is_stream cost cost_source provider_id ts
@@ -363,15 +397,15 @@ awk -F'\t' -v OFS='\t' '
         ab = 0
         if ($19 == "MessageAbortedError") ab = 1
         else if ($19 == "APIError" || $19 == "UnknownError") ab = 2
+        rf = ($19 == "ContentFilterError") ? 1 : 0
         dur = ($20+0) - ($3+0)
         if (dur < 0 || dur >= 3600000) dur = 0
         ttft = (fp[$1]+0) - ($3+0)
         if (ttft < 0 || ttft >= 3600000) ttft = 0
         print "ocm_" $1, $1, $6, $5, pt, ct, pt+ct, $10+0, $11+0, \
-              ab, 1, cost, cs, $21, $16, int(dur), int(ttft), cw, reported
+              ab, 1, cost, cs, $21, $16, int(dur), int(ttft), cw, reported, rf
     }
 ' "$TMPD/gateway_providers.tsv" "$TMPD/direct_pricing.tsv" "$TMPD/pricing.tsv" "$TMPD/firstpart.tsv" "$TMPD/dedup.tsv" > "$TMPD/usage.tsv"
-
 jq -cRn '
     inputs | split("\t") as $f |
     { event_id: $f[0], request_id: $f[1], model: $f[2], model_raw: $f[3],
@@ -379,14 +413,13 @@ jq -cRn '
       total_tokens: ($f[6]|tonumber), cached_tokens: ($f[8]|tonumber),
       cache_write_tokens: ($f[17]|tonumber),
       reasoning_tokens: ($f[7]|tonumber), aborted: ($f[9]|tonumber),
+      provider_refused: ($f[19]|tonumber),
       is_stream: ($f[10]|tonumber), cost: ($f[11]|tonumber),
       cost_source: $f[12], reported_cost: ($f[18]|tonumber),
       provider_id: $f[13], timestamp: $f[14],
       duration_ms: ($f[15]|tonumber), ttft_content_ms: ($f[16]|tonumber) }
 ' "$TMPD/usage.tsv" > "$TMPD/usage.jsonl"
-
 mark "usage-json"
-
 # request fields: event_id provider(canonical) model model_raw session_id
 #                 project_id parent_session_id agent_name opencode_version
 #                 user_agent request_id ts request_size response_size
@@ -409,7 +442,6 @@ awk -F'\t' -v OFS='\t' '
               na[$1]+0, lu[$1] "", mk[$1] "", sprintf("%.3f", dur / 1000), uri
     }
 ' "$TMPD/gateway_providers.tsv" "$TMPD/sizes.tsv" "$TMPD/rolecounts.tsv" "$TMPD/umcounts.tsv" "$TMPD/dedup.tsv" > "$TMPD/request.tsv"
-
 jq -cRn '
     inputs | split("\t") as $f |
     { event_id: $f[0], provider: $f[1], model: $f[2], model_raw: $f[3],
@@ -432,15 +464,12 @@ jq -cRn '
           )
       } | tojson) }
 ' "$TMPD/request.tsv" > "$TMPD/request.jsonl"
-
 mark "request-json"
-
 # ------------------------------------------------- dry-run report
 if [ "$DRY_RUN" = true ]; then
     opencode_stats_dry_run_report
     exit 0
 fi
-
 # ------------------------------------------------- rerun gate
 # Stable event ids (ocm_<msgid> / ocr_<msgid>) mean a rerun over a
 # populated target skips every existing row without notice, keeping stale cost
@@ -454,7 +483,6 @@ if [ "$EXISTING" -gt 0 ] && [ "$FORCE" != true ]; then
     echo "       then rerun with --force and --backup-dir." >&2
     exit 1
 fi
-
 # ------------------------------------------------- pre-insert backup
 # Full dump of the three affected tables (FORMAT Native, byte-exact and
 # re-insertable) plus a row-count/checksum manifest, before any write.
@@ -474,7 +502,6 @@ if [ -n "$BACKUP_DIR" ]; then
     done
     echo "[OK] backup complete: $BACKUP_DIR" >&2
 fi
-
 # ------------------------------------------------- batched insert
 insert_table usage_log "$TMPD/usage.jsonl"
 insert_table request_log "$TMPD/request.jsonl"

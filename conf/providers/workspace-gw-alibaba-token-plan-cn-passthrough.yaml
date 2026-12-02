@@ -20,4 +20,12 @@ pricing:
   source:
     type: models_dev
     provider: alibaba-token-plan-cn
+  # The token-plan namespace on models.dev is subscription-priced (all zero).
+  # Bill qwen4-max at the published pay-as-you-go alibaba rates instead.
+  overrides:
+    qwen4-max:
+      input: 1.5
+      output: 4.5
+      cache_read: 0.075
+      cache_write: 1.875
   missing_policy: unknown

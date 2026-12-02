@@ -7,9 +7,7 @@
  */
 define(["react", "@grafana/data"], function (React, data) {
     "use strict";
-
     var PanelPlugin = data.PanelPlugin;
-
     var DEFAULT_TOOLTIP =
         "<div><strong>{{label}}</strong></div>" +
         "<div>{{value}} &middot; {{percent}}%</div>";
@@ -17,10 +15,10 @@ define(["react", "@grafana/data"], function (React, data) {
     // Smallest tiles fade towards this neutral grey; large ones get the full
     // saturation of the tile colour (brand grey -> brand blue).
     var SCALE_MIN_COLOR = "#50514f";
-
     // Tile face is three stacked lines: percent (biggest, thin), name, value.
     var PERCENT_FONT_SCALE = 1.5;
-    var VALUE_FONT_SCALE = 0.9;
+    var NAME_FONT_SCALE = 0.85;
+    var VALUE_FONT_SCALE = 0.75;
     var PERCENT_WEIGHT = 300;
     var NAME_WEIGHT = 600;
     var VALUE_WEIGHT = 400;
@@ -29,9 +27,19 @@ define(["react", "@grafana/data"], function (React, data) {
     var VALUE_LINE_HEIGHT = 1.05;
     // Scaled spacing between the percent line and the model name.
     var PERCENT_GAP_SCALE = 0.28;
-
+    // Scaled spacing between the model name and the token count.
+    var NAME_GAP_SCALE = 0.4;
+    // White provider logo sits above the percent line, scaled to the tile.
+    var LOGO_FONT_SCALE = 1.9;
+    var LOGO_GAP_SCALE = 0.4;
+    var NAME_MAX_LINES = 2;
+    function getIcons() {
+        if (typeof globalThis !== "undefined" && globalThis.GwTreemapIcons) {
+            return globalThis.GwTreemapIcons;
+        }
+        return {};
+    }
     // ---- modules ----------------------------------------------------------
-
     function getConstraints() {
         if (typeof globalThis !== "undefined" && globalThis.GwTreemapConstraints) {
             return globalThis.GwTreemapConstraints;
@@ -41,14 +49,12 @@ define(["react", "@grafana/data"], function (React, data) {
         }
         throw new Error("gateway-treemap: constraints module missing");
     }
-
     function getFace() {
         if (typeof globalThis !== "undefined" && globalThis.GwTreemapFace) {
             return globalThis.GwTreemapFace;
         }
         throw new Error("gateway-treemap: face module missing");
     }
-
     var face = getFace();
     var numberOr = face.numberOr;
     var clampNumber = face.clampNumber;
@@ -59,9 +65,7 @@ define(["react", "@grafana/data"], function (React, data) {
     var buildContext = face.buildContext;
     var tilePaddingBox = face.tilePaddingBox;
     var tilePadding = face.tilePadding;
-
     // ---- data model -------------------------------------------------------
-
     function applyConstraints(model, options, width, height) {
         var nodes = getConstraints().computeLayoutValues(model.leaves, width, height, {
             minArea: numberOr(options.minTileArea, 0),
@@ -77,7 +81,6 @@ define(["react", "@grafana/data"], function (React, data) {
         }
         return nodes;
     }
-
     // A hidden, absolutely-positioned copy of a tile's three lines used to
     // measure their natural box dimensions after the tile is rendered.
     function probeLine(boxRef, textRef, fontSize, weight, lineHeight, text) {
@@ -100,15 +103,12 @@ define(["react", "@grafana/data"], function (React, data) {
             )
         );
     }
-
     // ---- component --------------------------------------------------------
-
     function GatewayTreemapPanel(props) {
         var options = props.options || {};
         var theme = props.theme || {};
         var width = Math.max(0, Number(props.width) || 0);
         var height = Math.max(0, Number(props.height) || 0);
-
         var model = React.useMemo(
             function () {
                 return face.buildModel(props.data, options, theme, data);
@@ -127,7 +127,6 @@ define(["react", "@grafana/data"], function (React, data) {
             },
             [nodes, width, height, options.tiling]
         );
-
         var hoverPair = React.useState(null);
         var hover = hoverPair[0];
         var setHover = hoverPair[1];
@@ -138,7 +137,6 @@ define(["react", "@grafana/data"], function (React, data) {
         var fitRef = React.useRef(fit);
         fitRef.current = fit;
         var probeRefs = React.useRef({});
-
         // Measure the hidden probe copy of each tile's three lines after the
         // tiles have been laid out, then show/hide lines so the face never
         // overflows. Runs synchronously before paint to avoid a flash.
@@ -159,19 +157,23 @@ define(["react", "@grafana/data"], function (React, data) {
                     continue;
                 }
                 var pad = entry.pad || { x: 0, y: 0 };
+                var logoH = entry.hasLogo && entry.l && entry.l.box
+                    ? entry.l.box.getBoundingClientRect().height + (entry.logoGap || 0)
+                    : 0;
                 var flags = getConstraints().lineFit(
                     entry.innerW - pad.x * 2,
                     entry.innerH - pad.y * 2,
                     {
+                        logo: logoH,
                         percent: entry.p.box.getBoundingClientRect().height,
-                        name: entry.n.box.getBoundingClientRect().height,
+                        name: entry.n.box.getBoundingClientRect().height + (entry.nameGap || 0),
                         value: entry.v.box.getBoundingClientRect().height
                     },
                     entry.n.text.getBoundingClientRect().width,
                     entry.gap
                 );
                 var prev = fitRef.current[keys[i]];
-                if (!prev || prev.percent !== flags.percent || prev.name !== flags.name) {
+                if (!prev || prev.logo !== flags.logo || prev.percent !== flags.percent || prev.name !== flags.name) {
                     changed = true;
                 }
                 next[keys[i]] = flags;
@@ -180,9 +182,7 @@ define(["react", "@grafana/data"], function (React, data) {
                 setFit(next);
             }
         });
-
         var emptyColor = (theme.colors && theme.colors.text && theme.colors.text.secondary) || "#8e8e8e";
-
         if (width === 0 || height === 0 || rects.length === 0) {
             return React.createElement(
                 "div",
@@ -199,14 +199,12 @@ define(["react", "@grafana/data"], function (React, data) {
                 "No data"
             );
         }
-
         var gap = clampNumber(numberOr(options.tileGap, 2), 0, 24);
         var defaultColor = options.defaultColor || DEFAULT_COLOR;
         var total = face.totalRawValue(nodes);
         var fontSizes = getConstraints().fontSizes(rects, options, gap);
         var colorScales = getConstraints().sizeScales(rects, gap);
         var probeMap = {};
-
         var tiles = rects.map(function (rect, index) {
             var node = rect.node;
             var key = node.key || node.label;
@@ -214,22 +212,36 @@ define(["react", "@grafana/data"], function (React, data) {
             var innerH = Math.max(0, rect.h - gap);
             var baseFont = fontSizes[index];
             var percentFont = baseFont * PERCENT_FONT_SCALE;
-            var nameFont = baseFont;
+            var nameFont = baseFont * NAME_FONT_SCALE;
             var valueFont = baseFont * VALUE_FONT_SCALE;
             var percentGap = baseFont * PERCENT_GAP_SCALE;
+            var nameGap = baseFont * NAME_GAP_SCALE;
+            var logoGap = baseFont * LOGO_GAP_SCALE;
+            var prov = (node.raw && node.raw.prov) || "";
+            var icon = getIcons()[prov] || null;
+            var logoSize = Math.round(Math.max(10, Math.min(baseFont * LOGO_FONT_SCALE, innerH * 0.3, innerW * 0.4)));
             // Larger tiles get the full colour, smaller ones a neutral grey.
             var fill = node.color || mixHex(SCALE_MIN_COLOR, defaultColor, colorScales[index]);
             var context = buildContext(node, innerW, innerH, baseFont, fill, total);
-            var flags = fit[key] || { percent: true, name: true };
+            var flags = fit[key] || { logo: true, percent: true, name: true };
             var pad = tilePaddingBox(innerW, innerH);
-
-            var entry = (probeMap[key] = { innerW: innerW, innerH: innerH, pad: pad, gap: percentGap });
+            var nameBoxW = Math.max(0, innerW - pad.x * 2);
+            var entry = (probeMap[key] = { innerW: innerW, innerH: innerH, pad: pad, gap: percentGap, nameGap: nameGap, logoGap: logoGap, hasLogo: !!icon });
             function lineRef(part, kind) {
                 return function (el) {
                     var slot = entry[part] || (entry[part] = {});
                     slot[kind] = el;
                 };
             }
+            var nameWrapStyle = {
+                display: "-webkit-box",
+                WebkitLineClamp: NAME_MAX_LINES,
+                WebkitBoxOrient: "vertical",
+                overflow: "hidden",
+                whiteSpace: "normal",
+                wordBreak: "break-word",
+                width: nameBoxW
+            };
             var probe = React.createElement(
                 "div",
                 {
@@ -247,12 +259,38 @@ define(["react", "@grafana/data"], function (React, data) {
                         whiteSpace: "nowrap"
                     }
                 },
+                icon
+                    ? React.createElement("div", {
+                        ref: lineRef("l", "box"),
+                        style: { width: logoSize, height: logoSize, marginBottom: logoGap }
+                    })
+                    : null,
                 probeLine(lineRef("p", "box"), lineRef("p", "text"), percentFont, PERCENT_WEIGHT, PERCENT_LINE_HEIGHT, context.percent + "%"),
-                probeLine(lineRef("n", "box"), lineRef("n", "text"), nameFont, NAME_WEIGHT, NAME_LINE_HEIGHT, context.label),
+                React.createElement(
+                    "div",
+                    { ref: lineRef("n", "box"), style: { fontSize: nameFont, fontWeight: NAME_WEIGHT, lineHeight: NAME_LINE_HEIGHT } },
+                    React.createElement("span", { ref: lineRef("n", "text"), style: nameWrapStyle }, context.label)
+                ),
                 probeLine(lineRef("v", "box"), lineRef("v", "text"), valueFont, VALUE_WEIGHT, VALUE_LINE_HEIGHT, context.value)
             );
-
             var lines = [];
+            if (icon && flags.logo) {
+                lines.push(
+                    React.createElement("img", {
+                        key: "logo",
+                        src: icon,
+                        alt: "",
+                        "aria-hidden": "true",
+                        style: {
+                            width: logoSize,
+                            height: logoSize,
+                            objectFit: "contain",
+                            marginBottom: logoGap,
+                            opacity: 0.95
+                        }
+                    })
+                );
+            }
             if (flags.percent) {
                 lines.push(
                     React.createElement(
@@ -280,7 +318,15 @@ define(["react", "@grafana/data"], function (React, data) {
                             style: {
                                 fontSize: nameFont + "px",
                                 fontWeight: NAME_WEIGHT,
-                                lineHeight: NAME_LINE_HEIGHT
+                                lineHeight: NAME_LINE_HEIGHT,
+                                display: "-webkit-box",
+                                WebkitLineClamp: NAME_MAX_LINES,
+                                WebkitBoxOrient: "vertical",
+                                overflow: "hidden",
+                                whiteSpace: "normal",
+                                wordBreak: "break-word",
+                                maxWidth: nameBoxW,
+                                marginBottom: nameGap
                             }
                         },
                         context.label
@@ -302,7 +348,6 @@ define(["react", "@grafana/data"], function (React, data) {
                     context.value
                 )
             );
-
             return React.createElement(
                 "div",
                 {
@@ -348,7 +393,6 @@ define(["react", "@grafana/data"], function (React, data) {
             );
         });
         probeRefs.current = probeMap;
-
         var tooltip = null;
         if (hover && options.tooltipTemplate) {
             var tooltipStyle = {
@@ -383,7 +427,6 @@ define(["react", "@grafana/data"], function (React, data) {
                 dangerouslySetInnerHTML: { __html: renderTemplate(options.tooltipTemplate, hover.context) }
             });
         }
-
         return React.createElement(
             "div",
             {
@@ -394,9 +437,7 @@ define(["react", "@grafana/data"], function (React, data) {
             tooltip
         );
     }
-
     // ---- plugin registration ---------------------------------------------
-
     // Grafana only applies the dashboard's field config (unit, decimals,
     // color, ...) to panel data when the plugin registers a field config
     // registry, so opt in to the standard options.
@@ -451,6 +492,5 @@ define(["react", "@grafana/data"], function (React, data) {
             })
             .addTextInput({ path: "tooltipTemplate", name: "Tooltip template", defaultValue: DEFAULT_TOOLTIP });
     });
-
     return { plugin: plugin };
 });

@@ -81,7 +81,7 @@ values the runtime uses.
 | Lua (`plugins/custom/sse-usage.lua`) | `io.open` the file mounted read-only at `/etc/apisix/sql/…` |
 | ClickHouse initdb | `conf/sql/clickhouse-init.sql` bind-mounted to `/docker-entrypoint-initdb.d/init.sql` |
 | golang-migrate | `conf/sql/migrations` bind-mounted to `/migrations` |
-| Grafana | dashboard `rawSql`/variable `query` is `{{sql:<path>}}` in `conf/grafana/dashboards/*.json`; `res/scripts/render_grafana_dashboards.py` expands it to the committed `conf/grafana/rendered/` tree Grafana mounts; `tests/config/test_grafana_dashboards_render.sh` fails on drift |
+| Grafana | dashboard `rawSql`/variable `query` is `{{sql:<path>}}` in `conf/grafana/dashboards/*.json`; `res/scripts/render_grafana_dashboards.py` expands it to the committed `conf/grafana/rendered/` tree Grafana mounts. The render MUST sync in place (preserve directory inodes): the stack bind-mounts `rendered/{dashboards,provisioning}`, and removing/recreating them unlinks the mounted inodes and breaks live Grafana until the container is recreated. `tests/config/test_grafana_dashboards_render.sh` fails on drift or inode replacement |
 | Tests | probe SQL under `conf/sql/tests/` (ClickHouse) and `conf/sql/sqlite/tests/` (SQLite), rendered with `sql_render` or read by the harness |
 
 ## 4. Linting
@@ -136,6 +136,6 @@ values the runtime uses.
 | SQLite `opencode-stats` / `opencode-fix` extraction | Implemented | `conf/sql/sqlite/opencode-stats/`; `conf/sql/sqlite/opencode-fix/` |
 | Shell ClickHouse extraction | Implemented | `ops/<tool>/`; guard reports no production shell files |
 | Lua `ingest/` extraction | Implemented | `conf/sql/ingest/usage-log.insert.sql`; `sse-usage.lua` reads it via `io.open`; `conf/sql` mounted at `/etc/apisix/sql` |
-| Grafana rendered-tree templating | Implemented | `conf/sql/grafana/queries/` (42); `conf/grafana/rendered/`; `res/scripts/render_grafana_dashboards.py`; `tests/config/test_grafana_dashboards_render.sh` (7/7) |
+| Grafana rendered-tree templating | Implemented | `conf/sql/grafana/queries/` (42); `conf/grafana/rendered/`; `res/scripts/render_grafana_dashboards.py`; `tests/config/test_grafana_dashboards_render.sh` (8/8, incl. inode preservation) |
 | Test-embedded SQL extraction | Implemented | `conf/sql/tests/`; `conf/sql/sqlite/tests/migrate-opencode-stats/fixture.sql`; e2e/integration harnesses render via `sql_render` |
 | Root-guard + CI hook wiring | Pending | WORKSPACE-GUARD / WORKSPACE-CI |

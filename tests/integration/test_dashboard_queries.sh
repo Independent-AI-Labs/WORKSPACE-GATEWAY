@@ -325,7 +325,7 @@ echo ""
 echo "--- Q8: p8 Model Distribution Consistency ---"
 P8D=$(exec_ch 8 A)
 P8_ROWS=$(echo "$P8D" | awk 'NF>0 {n++} END {print n+0}')
-while IFS=$'\t' read -r m tokens cost reqs rin rcach rout acr; do
+while IFS=$'\t' read -r m tokens cost reqs rin rcach rout acr human prov; do
     [ -n "$m" ] && rp "Q8: '$m' model name present" || rf "Q8: empty model name"
     echo "$tokens" | grep -qE '^[0-9]+$' && rp "Q8: '$m' tokens integer ($tokens)" || rf "Q8: '$m' tokens malformed: $tokens"
     echo "$cost" | grep -qE '^[0-9]+(\.[0-9]{1,2})?$' && rp "Q8: '$m' cost numeric (\$$cost)" || rf "Q8: '$m' cost malformed: $cost"

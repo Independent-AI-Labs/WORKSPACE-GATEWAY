@@ -49,8 +49,9 @@
 >
 > No committed file defines, overrides, or names the built-in `anthropic`
 > provider's baseURL or models. Explicitly excluded: intercepting or hosting
-> the client-side login on the gateway, and any modification of request
-> bodies or auth headers on the passthrough route.
+> the client-side login on the gateway, any modification of auth headers,
+> and any request-body change beyond redaction and the thinking-display
+> default (FR-2.6).
 
 ---
 
@@ -120,7 +121,7 @@ the built-in OpenCode `anthropic` provider for Claude Pro/Max.
 | ID | Requirement |
 |----|-------------|
 | FR-1.1 | The gateway SHALL expose `relay-anthropic` (`/anthropic/*`) proxying to `api.anthropic.com:443` over HTTPS with path rewrite `^/anthropic/(.*)` to `/$1`. |
-| FR-1.2 | Query strings (including `?beta=true`), request bodies, and response streams MUST pass through unmodified. |
+| FR-1.2 | Query strings (including `?beta=true`), request bodies, and response streams MUST pass through unmodified, except for the redaction pipeline (FR-2.2) and the thinking-display default (FR-2.6). |
 | FR-1.3 | The gateway SHALL NOT expose any Anthropic login, callback, verification, or token endpoint. |
 | FR-1.4 | The gateway SHALL expose `relay-anthropic-coding-plan` (`/anthropic-coding-plan/*`) proxying to the same `api.anthropic.com:443` upstream over HTTPS with path rewrite `^/anthropic-coding-plan/(.*)` to `/$1`, and with no auth-injecting or auth-stripping plugin. |
 
@@ -133,6 +134,7 @@ the built-in OpenCode `anthropic` provider for Claude Pro/Max.
 | FR-2.3 | Client-visible behavior MUST equal talking to api.anthropic.com directly: same status codes, same error bodies, same streaming semantics. Documented client-side base-URL side effects (tool-search default, Remote Control disablement) are client behavior, not gateway defects. |
 | FR-2.4 | Standard gateway observability MUST still apply: http-logger, redact, sse-usage, prometheus, request-id, limit-count, key-meta. |
 | FR-2.5 | FR-2.1 through FR-2.4 MUST hold identically on `/anthropic-coding-plan/*`: no auth plugin, byte-identical credentials and `?beta=true` query, `accept-encoding: identity`, and the standard observability stack. The coding-plan route MUST be attributed to `workspace-gw-anthropic-coding-plan-passthrough` in `cost_calc.ROUTE_PROVIDERS` so subscription traffic is billed and reported separately from the API-key provider. |
+| FR-2.6 | The `/anthropic/*` (API-key) route MUST run `thinking-display` (`display: summarized`) so thinking summaries stay visible on Claude 4.7+ models, whose API default is `display: "omitted"`. On `POST .../v1/messages` only: (a) an `adaptive`/`enabled` `thinking` config without `display` gains `display`; (b) an absent `thinking` on a thinking-on-by-default model (Claude 5.x, Fable, Mythos) gains `{type: "adaptive", display}`, which equals the API default; (c) an explicit client `display`, a `disabled`/`between_tools` type, a default-off model, a non-JSON body, and every other path MUST pass through unchanged and un-re-encoded. Re-encoding MUST keep `[]` arrays and unescaped `/`. Credentials and headers are never touched. The `/anthropic-coding-plan/*` route MUST NOT run `thinking-display`: the subscription upstream buffers the entire response when `display: "summarized"` is requested, destroying streaming and its timing telemetry (REQ-USEFULNESS-TELEMETRY FR-1.9). |
 
 ### FR-3: Provider definition
 

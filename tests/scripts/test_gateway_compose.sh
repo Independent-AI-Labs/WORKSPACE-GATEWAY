@@ -28,12 +28,12 @@ if ! grep -qF 'admin-key-file' "$REPO_ROOT/res/scripts/seed-routes.sh"; then
     exit 1
 fi
 
-if grep -qF 'Restart=always' "$REPO_ROOT/res/ansible/templates/gateway-compose.service.j2"; then
+if grep -qF 'Restart=always' "$REPO_ROOT/res/systemd/templates/gateway-compose.service.j2"; then
     echo "systemd unit still has duplicate restart ownership" >&2
     exit 1
 fi
 
-if ! grep -qF 'gateway-compose-up.sh' "$REPO_ROOT/res/ansible/templates/gateway-compose.service.j2"; then
+if ! grep -qF 'gateway-compose-up.sh' "$REPO_ROOT/res/systemd/templates/gateway-compose.service.j2"; then
     echo "systemd unit does not use the serialized compose bootstrap" >&2
     exit 1
 fi

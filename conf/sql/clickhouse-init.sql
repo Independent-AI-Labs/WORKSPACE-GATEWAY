@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS llm_gateway.request_log (
     project_id                String DEFAULT '',
     parent_session_id         String DEFAULT '',
     client_type               LowCardinality(String) DEFAULT '',
+    purpose                   LowCardinality(String) DEFAULT '',
     agent_name                LowCardinality(String) DEFAULT '',
     opencode_version          LowCardinality(String) DEFAULT '',
     user_agent                String DEFAULT '',
@@ -59,10 +60,13 @@ CREATE TABLE IF NOT EXISTS llm_gateway.usage_log (
     key_id                    String DEFAULT '',
     api_key_id                String DEFAULT '',
     aborted                   UInt8 DEFAULT 0,
+    provider_refused          UInt8 DEFAULT 0,
     is_stream                 UInt8 DEFAULT 0,
     ttft_first_byte_ms        UInt32 DEFAULT 0,
     ttft_content_ms           UInt32 DEFAULT 0,
     duration_ms               UInt32 DEFAULT 0,
+    buffered                  UInt8 DEFAULT 0,
+    purpose                   LowCardinality(String) DEFAULT '',
     cost                      Float64 DEFAULT 0,
     cost_source               Enum8('provider_override' = 0, 'models_dev' = 1, 'unknown' = 2) DEFAULT 2,
     reported_cost             Float64 DEFAULT 0,
@@ -155,6 +159,66 @@ SETTINGS index_granularity = 8192,
          inactive_parts_to_throw_insert = 1000,
          max_parts_in_total = 5000;
 -- END request_signals
+
+-- AUDIT-SCORING-2026-11-29 Phase 1: session x model facts for the
+-- retention-anchored score (per-transition switches, censoring, retention
+-- label). Derived; rebuilt by res/scripts/build-session-facts.sh.
+CREATE TABLE IF NOT EXISTS llm_gateway.session_model_facts (
+    session_id      String,
+    model           LowCardinality(String),
+    key_id          String,
+    first_ts        DateTime64(3),
+    last_ts         DateTime64(3),
+    turns           UInt32,
+    followup_turns  UInt32,
+    rej_turns       UInt32,
+    friction        UInt32,
+    streams         UInt32,
+    cancels         UInt32,
+    aborts          UInt32,
+    transitions     UInt32,
+    switch_away     UInt32,
+    arrivals        UInt32,
+    migrated_turns  UInt32,
+    censored        UInt8,
+    returned        UInt8,
+    build_version   UInt64,
+    refused         UInt8 DEFAULT 0
+)
+ENGINE = ReplacingMergeTree(build_version)
+PARTITION BY toYYYYMM(first_ts)
+ORDER BY (session_id, model)
+SETTINGS index_granularity = 8192;
+
+-- AUDIT-SCORING-2026-11-29 Phase 4: learned retention-score weights.
+-- Written by res/scripts/fit-score-model.py; read by the v2 score SQL.
+CREATE TABLE IF NOT EXISTS llm_gateway.scoring_model_weights (
+    version      UInt64,
+    fitted_ts    DateTime64(3),
+    intercept    Float64,
+    w_rej        Float64,
+    w_sw         Float64,
+    w_ca         Float64,
+    w_ab         Float64,
+    w_fric       Float64,
+    w_logturns   Float64,
+    mu_rej       Float64,
+    k_rej        Float64,
+    mu_sw        Float64,
+    k_sw         Float64,
+    mu_ca        Float64,
+    k_ca         Float64,
+    mu_ab        Float64,
+    k_ab         Float64,
+    train_rows   UInt32,
+    val_rows     UInt32,
+    val_auc      Float64,
+    val_brier    Float64,
+    notes        String
+)
+ENGINE = ReplacingMergeTree(version)
+ORDER BY version
+SETTINGS index_granularity = 8192;
 
 -- Model metadata used by dashboards (include/exclude-local toggle).
 -- Materialized from conf/model-registry.yaml + conf/providers/*.yaml
@@ -272,6 +336,9 @@ ALTER TABLE llm_gateway.usage_log
     ADD COLUMN IF NOT EXISTS duration_ms       UInt32 DEFAULT 0 AFTER ttft_content_ms;
 
 ALTER TABLE llm_gateway.usage_log
+    ADD COLUMN IF NOT EXISTS buffered          UInt8 DEFAULT 0 AFTER duration_ms;
+
+ALTER TABLE llm_gateway.usage_log
     ADD COLUMN IF NOT EXISTS cost             Float64 DEFAULT 0 AFTER is_stream;
 
 ALTER TABLE llm_gateway.usage_log
@@ -309,6 +376,18 @@ ALTER TABLE llm_gateway.usage_log
 
 ALTER TABLE llm_gateway.usage_log
     ADD COLUMN IF NOT EXISTS model_raw       LowCardinality(String) DEFAULT '' AFTER model;
+
+ALTER TABLE llm_gateway.request_log
+    ADD COLUMN IF NOT EXISTS purpose         LowCardinality(String) DEFAULT '' AFTER client_type;
+
+ALTER TABLE llm_gateway.usage_log
+    ADD COLUMN IF NOT EXISTS purpose         LowCardinality(String) DEFAULT '' AFTER buffered;
+
+ALTER TABLE llm_gateway.usage_log
+    ADD COLUMN IF NOT EXISTS provider_refused UInt8 DEFAULT 0 AFTER aborted;
+
+ALTER TABLE llm_gateway.session_model_facts
+    ADD COLUMN IF NOT EXISTS refused         UInt8 DEFAULT 0;
 
 ALTER TABLE llm_gateway.billing_ledger
     ADD COLUMN IF NOT EXISTS model_raw       LowCardinality(String) DEFAULT '' AFTER model_name;

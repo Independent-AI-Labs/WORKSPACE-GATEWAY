@@ -1,4 +1,4 @@
-WITH gated AS (SELECT model FROM llm_gateway.usage_log WHERE {{ time_filter('timestamp') }} AND model != '' GROUP BY model HAVING count() >= 100)
+WITH gated AS (SELECT model FROM llm_gateway.usage_log WHERE {{ time_filter('timestamp') }} AND model != '' AND purpose NOT IN ('moderation', 'benchmark', 'utility') GROUP BY model HAVING count() >= 100)
 SELECT
     concat('$', toString(floor(round(cpc * 100) / 100)), '.', leftPad(toString(round(cpc * 100) % 100), 2, '0')) AS "Cost per Completed Response (avg)",
     concat(toString(round(tpc, 1)), 's') AS "Avg Time per Completed",
@@ -10,6 +10,7 @@ FROM (
         countIf(aborted = 0) AS n
     FROM llm_gateway.usage_log
     WHERE {{ time_filter('timestamp') }}
+      AND purpose NOT IN ('moderation', 'benchmark', 'utility')
       AND coalesce(nullIf(key_id,''), nullIf(api_key_id,''), 'unknown') IN ({{ gf_str_multi('api_key') }})
       AND model IN ({{ gf_str_multi('model') }})
       AND model IN (SELECT model FROM gated)

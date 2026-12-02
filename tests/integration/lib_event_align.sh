@@ -114,11 +114,13 @@ assert_alignment() {
 
 # Detect whether the local llamafile upstream is reachable through the
 # gateway's /llamafile route. Returns 0 (reachable) / 1 (not). Used by tests
-# to decide whether to exercise the no-credit local LLM path.
+# to decide whether to exercise the no-credit local LLM path. A 5xx means
+# the gateway is up but the VM llamafile server is down -> not reachable
+# (tests SKIP; starting the unit is an operator action).
 llamafile_reachable() {
     local code
     code_RC=0
     code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 5 \
         "$GATEWAY_URL/llamafile/v1/models" ) || { code_RC=$?; code="000"; }
-    [ "$code" != "000" ] && [ "$code" != "404" ]
+    [ "$code" = "200" ]
 }

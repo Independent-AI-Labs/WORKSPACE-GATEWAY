@@ -143,6 +143,14 @@ one formula with the request path by invoking `cost_calc.compute_cost` through
   provenance values `unknown,models_dev,provider_override`.
 - **Billed cost is always recomputed** from the provider's `pricing.overrides` or its declared models.dev namespace. There is no upstream-cost exemption: the previous `cost_source = 'upstream'` scope is retired. The reported-cost metadata column is never mutated.
 - **Default scope** is every row whose billed provenance is not already correct, i.e. `cost_source IN ('provider_override','models_dev','unknown')`.
+- **Model scoping.** `--model a,b` (Makefile `MODEL=`) restricts the candidate
+  `WHERE` to named models so a repair can target one family without revaluing
+  the fleet.
+- **Provenance forward-fill.** The cost UPDATE also rewrites `pricing_source`
+  to the resolved rate provenance and gates on `pricing_source != NEW_SOURCE`,
+  so a row an earlier pass priced but left with empty provenance is corrected
+  even when the amount already coincides. `recalc.lua` flags the same mismatch
+  from the candidate row's `pricing_source` column.
 - **Mandatory verified backup** (`BACKUP DATABASE ... TO Disk('backups', ...)`)
   before the first mutation; the pass aborts unless the backup status is
   `BACKUP_CREATED` (opt out only with an explicit `--no-backup`).
@@ -165,6 +173,33 @@ one formula with the request path by invoking `cost_calc.compute_cost` through
   empty `request_id` (migrated rows) is not collapsed by the shell's tab `IFS`;
   each row also carries its canonical model, the five rate coefficients, and a
   `components_stale` flag so the shell can group without a second rate source.
+
+### 6.2 Forward-fill correctness (Anthropic counts-only + hourly guard)
+
+Anthropic's native Messages API sends **token counts only** - `input_tokens`,
+`output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`. It
+sends no rate card and no cost, so `reported_cost` is 0 on native Anthropic
+rows and the billed cost is always computed here from the provider-scoped
+models.dev price (section 7). Thinking/reasoning tokens are **inclusive in
+`output_tokens`** with no dedicated reasoning field; Anthropic bills them at
+the output rate, which is exactly what `cost_breakdown` does when
+`reasoning_tokens = 0`. The dedicated cache fields are folded into the
+inclusive convention and billed at their own read/write rates.
+
+Because the published pricing snapshot can lag a newly released model id (or
+lapse between syncs), some historical rows resolved `cost_source=unknown` and
+billed 0. Two mechanisms keep forward-fill correct:
+
+- **Hourly provider-sync + guard** (`gateway-provider-sync.timer`,
+  `res/scripts/sync-providers.sh`, `make gw-sync-providers` /
+  `gw-verify-pricing`): refresh the catalog, then fail (journal alert) if any
+  token-carrying row in the last 24h on **any** provider resolved `unknown`
+  (`conf/sql/ops/verify-pricing/unpriced.sql`). Genuinely free/local models
+  (`big-pickle`, `beam-free`, `minicpm*`) and non-experience purpose traffic
+  (moderation/benchmark/utility) are excluded so they never raise a false alert.
+- **Repair pass**: `make gw-recalc-costs SOURCE=unknown MODEL=<ids> APPLY=1`
+  backfills the lapse at the current provider-scoped price, with the mandatory
+  verified backup and audit (section 6.1).
 
 ## 7. Resolution Order (`resolve_cost`)
 

@@ -57,11 +57,51 @@ def render_dir(src, dst):
                 shutil.copy2(s, d)
 
 
-def build(dst):
-    shutil.rmtree(dst, ignore_errors=True)
+def mirror(src, dst):
+    """Sync src into dst file-by-file, preserving dst directory inodes.
+
+    The running stack bind-mounts rendered/dashboards and
+    rendered/provisioning into Grafana. Removing and recreating those
+    directories unlinks the mounted inodes, so the container keeps reading
+    dead directories until it is recreated. In-place writes keep the mounts
+    live.
+    """
     os.makedirs(dst, exist_ok=True)
-    render_dir(os.path.join(SRC, "dashboards"), os.path.join(dst, "dashboards"))
-    render_dir(os.path.join(SRC, "provisioning"), os.path.join(dst, "provisioning"))
+    want = set()
+    for dirpath, _dirs, files in os.walk(src):
+        rel = os.path.relpath(dirpath, src)
+        target_dir = os.path.normpath(os.path.join(dst, rel))
+        os.makedirs(target_dir, exist_ok=True)
+        for fn in files:
+            s = os.path.join(dirpath, fn)
+            d = os.path.join(target_dir, fn)
+            want.add(os.path.relpath(d, dst))
+            with open(s, "rb") as f:
+                data = f.read()
+            old = None
+            if os.path.exists(d):
+                with open(d, "rb") as f:
+                    old = f.read()
+            if old != data:
+                with open(d, "wb") as f:
+                    f.write(data)
+    for dirpath, _dirs, files in os.walk(dst, topdown=False):
+        for fn in files:
+            p = os.path.join(dirpath, fn)
+            if os.path.relpath(p, dst) not in want:
+                os.remove(p)
+        if os.path.relpath(dirpath, dst) != "." and not os.listdir(dirpath):
+            os.rmdir(dirpath)
+
+
+def build(dst):
+    tmp = tempfile.mkdtemp(prefix="gw-grafana-render-")
+    try:
+        render_dir(os.path.join(SRC, "dashboards"), os.path.join(tmp, "dashboards"))
+        render_dir(os.path.join(SRC, "provisioning"), os.path.join(tmp, "provisioning"))
+        mirror(tmp, dst)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def tree_files(root):

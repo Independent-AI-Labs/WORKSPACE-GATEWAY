@@ -182,13 +182,36 @@ test("lineFit drops the percent line first, then the name", () => {
   const heights = { percent: 30, name: 20, value: 18 };
   const wide = 200;
   // Not enough height for all three -> no percent, but name+value fit.
-  assert.deepEqual(lineFit(wide, 40, heights, 80), { percent: false, name: true });
+  assert.deepEqual(lineFit(wide, 40, heights, 80), { logo: false, percent: false, name: true });
   // Not enough height for name+value -> only the value survives.
-  assert.deepEqual(lineFit(wide, 20, heights, 80), { percent: false, name: false });
+  assert.deepEqual(lineFit(wide, 20, heights, 80), { logo: false, percent: false, name: false });
   // Height is fine but the name is wider than the tile -> name hidden.
-  assert.deepEqual(lineFit(50, 100, heights, 80), { percent: true, name: false });
+  assert.deepEqual(lineFit(50, 100, heights, 80), { logo: true, percent: true, name: false });
   // Everything fits.
-  assert.deepEqual(lineFit(wide, 100, heights, 80), { percent: true, name: true });
+  assert.deepEqual(lineFit(wide, 100, heights, 80), { logo: true, percent: true, name: true });
+});
+
+test("lineFit hides the logo first, then percent, then name", () => {
+  // logo 24 + percent 30 + name 20 + value 18 = 92 (no gap).
+  const heights = { logo: 24, percent: 30, name: 20, value: 18 };
+  // Full face fits -> logo shown.
+  assert.deepEqual(lineFit(200, 100, heights, 80), { logo: true, percent: true, name: true });
+  // 92 > 80 >= 68 -> logo hidden, percent+name+value still fit.
+  assert.deepEqual(lineFit(200, 80, heights, 80), { logo: false, percent: true, name: true });
+  // 68 > 50 >= 38 -> percent hidden too, name+value fit.
+  assert.deepEqual(lineFit(200, 50, heights, 80), { logo: false, percent: false, name: true });
+});
+
+test("lineFit accepts a wrapped two-line name", () => {
+  // A two-line name measures taller (40) but its width is clamped to the box.
+  const heights = { percent: 30, name: 40, value: 18 };
+  // 30+40+18 = 88 fits in 100; wrapped width 80 <= box 100 -> name shown.
+  assert.deepEqual(lineFit(100, 100, heights, 80), { logo: true, percent: true, name: true });
+  // The taller wrapped name still leaves room for name+value, but the percent
+  // line drops once the full 88px stack no longer fits.
+  assert.equal(lineFit(100, 88, heights, 80).percent, true);
+  assert.equal(lineFit(100, 87, heights, 80).percent, false);
+  assert.equal(lineFit(100, 87, heights, 80).name, true);
 });
 
 test("lineFit reserves the scaled gap between percent and name", () => {

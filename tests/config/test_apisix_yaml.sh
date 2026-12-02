@@ -8,7 +8,6 @@ SCRIPT_DIR="$(cd "$(dirname "$_SELF")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/yaml_helpers.sh" || exit 1
 pass=0; fail=0
-
 assert_eq() {
     local desc="$1"
     local expected="$2"
@@ -28,9 +27,7 @@ summary() {
         exit 1
     fi
 }
-
 APISIX_YAML="$REPO_ROOT/conf/apisix.yaml"
-
 JSON_DATA=$(yaml_to_json "$APISIX_YAML")
 ret=$?
 if [ "$ret" -ne 0 ]; then
@@ -228,11 +225,13 @@ assert_eq "http-logger include_req_body is true" "true" "$INCLUDE_REQ_BODY"
 INCLUDE_RESP_BODY=$(echo "$FED_ROUTE" | jq -r '.plugins["http-logger"].include_resp_body')
 assert_eq "http-logger include_resp_body is true" "true" "$INCLUDE_RESP_BODY"
 
+# Full-text capture (AUDIT-SCORING-2026-11-29): no 256 KiB truncation.
+# 100 MiB ceilings on both directions; bodies TTL bounds storage.
 MAX_REQ_BODY=$(echo "$FED_ROUTE" | jq -r '.plugins["http-logger"].max_req_body_bytes')
-assert_eq "http-logger max_req_body_bytes is 262144" "262144" "$MAX_REQ_BODY"
+assert_eq "http-logger max_req_body_bytes is 104857600 (full text)" "104857600" "$MAX_REQ_BODY"
 
 MAX_RESP_BODY=$(echo "$FED_ROUTE" | jq -r '.plugins["http-logger"].max_resp_body_bytes')
-assert_eq "http-logger max_resp_body_bytes is 1048576" "1048576" "$MAX_RESP_BODY"
+assert_eq "http-logger max_resp_body_bytes is 104857600 (full text)" "104857600" "$MAX_RESP_BODY"
 
 # --- global assertions ---
 HAS_KEY_AUTH=$(echo "$JSON_DATA" | jq '[.routes[] | .plugins | has("key-auth")] | any')

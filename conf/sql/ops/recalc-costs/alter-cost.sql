@@ -5,6 +5,7 @@
 -- total already equals the priced amount.
 ALTER TABLE {{ DB }}.usage_log
 UPDATE cost = {{ EXPR }}, cost_source = {{ NEW_SOURCE }},
+    pricing_source = {{ NEW_SOURCE }},
     cost_input_uncached = {{ EXPR_INPUT }},
     cost_cached = {{ EXPR_CACHED }},
     cost_cache_write = {{ EXPR_CACHE_WRITE }},
@@ -16,6 +17,7 @@ WHERE provider_id = {{ PID }}
   AND (
       abs(cost - ({{ EXPR }})) > {{ EPSILON }}
       OR cost_source != {{ NEW_SOURCE }}
+      OR pricing_source != {{ NEW_SOURCE }}
       OR abs(cost_input_uncached - ({{ EXPR_INPUT }})) > {{ EPSILON }}
       OR abs(cost_cached - ({{ EXPR_CACHED }})) > {{ EPSILON }}
       OR abs(cost_cache_write - ({{ EXPR_CACHE_WRITE }})) > {{ EPSILON }}

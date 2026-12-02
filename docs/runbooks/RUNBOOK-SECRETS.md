@@ -92,7 +92,7 @@ re-provisioned on `gw-prod-redeploy` start.
 ## ClickHouse backups
 
 Nightly (systemd timer `gateway-ch-backup.timer`, unit in
-[`res/ansible/templates/`](../../res/ansible/templates/)): the
+[`res/systemd/templates/`](../../res/systemd/templates/)): the
 `BACKUP DATABASE llm_gateway TO File('/backups/<date>')` statement, then the
 archive is copied straight out of the container to the configured destination
 and older archives are pruned.
@@ -108,6 +108,20 @@ reads them from `.env` and carries no built-in path.
 The job proves `GW_BACKUP_DIR` sits on a mount other than `/` and accepts
 writes, then exits non-zero (always logged, REQ-SECURITY-HARDENING NFR-1.4)
 without writing an archive when either check fails (FR-4.6).
+
+**Operator provisioning (AUDIT-PROVISIONING-2026-11-29):** `/mnt/ws-backup`
+is currently NOT a mount - it is a root-owned directory on the encrypted
+root, so the nightly job has failed since 2026-11-09. Provision the backup
+disk (fstab entry mounted at `/mnt/ws-backup`, writable by the agent user)
+and re-run `make gw-backup`. Until then, container-local backups on ws-fast
+are the only copies (same disk as live data - not a real backup). The
+Grafana rule `gw-backup-freshness` alerts when no successful backup is
+younger than 36 h.
+
+**Secrets at rest:** OpenBao and etcd data are bind-mounted from
+`~/.local/share/gateway-secrets/{openbao,etcd}` on the LUKS-encrypted root
+(mode 0700). OpenBao's file backend does not self-encrypt; the disk boundary
+provides encryption at rest. Never move these onto ws-fast.
 
 Make targets:
 

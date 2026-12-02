@@ -268,17 +268,21 @@
         return sizes;
     }
 
-    // Decide which of the three tile-face lines fit, given the measured
-    // heights of the percent/name/value texts, the measured name width and
-    // the content box. `gap` is the scaled spacing inserted between the
-    // percent and name lines (0 when the percent line is absent). The value
-    // line is always shown.
+    // Decide which tile-face lines fit, given the measured heights of the
+    // logo/percent/name/value texts, the measured (possibly wrapped) name width
+    // and the content box. `gap` is the scaled spacing inserted between the
+    // percent and name lines (0 when the percent line is absent). Lines hide in
+    // order logo -> percent -> name as the rect shrinks; the value line always
+    // shows. The name may wrap to two lines, so its measured height already
+    // reflects the wrap and its width is clamped to the content box.
     function lineFit(availW, availH, heights, nameWidth, gap) {
+        var hL = num(heights && heights.logo, 0);
         var hP = num(heights && heights.percent, 0);
         var hN = num(heights && heights.name, 0);
         var hV = num(heights && heights.value, 0);
         var space = num(gap, 0);
         return {
+            logo: availH + 0.5 >= hL + hP + space + hN + hV,
             percent: availH + 0.5 >= hP + space + hN + hV,
             name: availH + 0.5 >= hN + hV && availW + 0.5 >= num(nameWidth, 0)
         };
@@ -664,8 +668,11 @@
 
     function buildContext(node, innerW, innerH, fontSize, fill, total) {
         var percent = total > 0 ? (node.value / total) * 100 : 0;
+        var human = node.fields && node.fields.human != null && node.fields.human !== ""
+            ? node.fields.human
+            : node.label;
         return {
-            label: node.label == null ? "" : node.label,
+            label: human == null ? "" : human,
             value: node.valueText != null ? node.valueText : String(node.value),
             valueRaw: node.value,
             percent: percent.toFixed(1),
@@ -718,6 +725,19 @@
     };
 });
 
+// White provider logos for the tile face (generated from img/providers/).
+globalThis.GwTreemapIcons = {
+    bigpickle: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5L3hsaW5rIiB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIHZpZXdCb3g9IjAgMCA5NiA5NiI+PGltYWdlIHdpZHRoPSI5NiIgaGVpZ2h0PSI5NiIgeGxpbms6aHJlZj0iZGF0YTppbWFnZS9wbmc7YmFzZTY0LGlWQk9SdzBLR2dvQUFBQU5TVWhFVWdBQUFHQUFBQUJnQ0FZQUFBRGltSGM0QUFBSVdrbEVRVlI0bk8yZFhheGNWUlhIZit1Y2FXa0xZbG8wRnNFUDBLWTJHbFBGK0ZXVlFzb0RhRFRFTkRaaVVTS2lVUm9mbEJnbGtxQVBKcElvRDhvRFJNT0hpRDZRRU1RRUFqRXFTb3d2UUFKaTFJcFNOR0lqRFlyMjNqdHp6dCtIdmZhZDNlUE1uWHZsM2puVG52MUxKbmZtbkQzbjdMUFczbXZ0dmRiZWM0MEdrbnJBZXNBQUFYTm1WamZMWlNZanFTRElzZ1FLWU1ITTV0TXkxaWg4RXRBSEtqUFRGT3Q2d2lQSkNQSUZtSS95dGVTa0FXWm1WVHRWN0FiZTBBRmtab3NmTmdCazRhODlpVGtQTXBkMGtwK1lIL3V0ektyamNyZUM0Q0FXV3E1UEYxa0FpZ0lnTzl6cDR6SWZGSVNoWm5URW1TbVF5THJNZ20rUkxQdE1KcFBKWkRLWlRDYVR5V1F5bVc1eDNBV0RSZ1d3anVkdytrd3J3SVZkNENzMHhxVk1QYzhhUSt2MThhU1FtVlNBQzc0MHMwRThWaFFGWnNaZ01EaVZrTVdESVBCLzljcGVWZFZWK3YyU29MQ1pYMDR6Y3dxUVZNYVdMbWtkOEU1Z04vQVc0Q3pncFVDUFVQY2FPQUljQWg0QkhnUWVLc3Z5bWJxdUYxY2dIQStLYUIxSkZnVW1hWXVrTDBwNlFpdm5INUp1bDdTckNCblgyQ015NDNEaFcxRVVTUHFZcEtjU2dWYVMrcElHL3I1dXZDby9GOHVrM0NscHU5OGpLMkVVVWZpU2VwSyttd2l2NzhKZEtiVXJvdmJQejBtNnhNemlzc3RNeEFWZlNsb242YTRYS1BoUjlKUDNWN2tTY2srSVNDcmQ3TnpzUXBwZkpjR25SQk1tU1IrTzkyMzcyVnNuQ2tIU1IxdzRDMnNnL0ZRSmxZSTVPa09Kdys4a0d0cjlVeVQ5SlJIUVdoSjd3UTJ6WklyYWFnV2x6MVl2QTE1T0dNK3ZkVjFLd3NSdFgxM1htODJzMGd5c3k1bTZBdnloS3pjQmx4T0VNbzE2eEluYlp1QmNQOWE2R1dxakF1YXRmd2Z3aGluWFEvNDZMOVpsU3ZjZFN4c0tpUGQ4dTcrZjVwNkVHTmk3UUdGTzBMb1phck1MdnE2RmV4WUVNN1FEMk8wOXNWVXoxTXJOelF6ZzlCVjhaVFhEeXpFd3Q5ZnIwYmtlSUErU2JmYlBTd2xBQklIRk1xdGhydUsxem5RRnRKbzdhTVVKMTNVTjhLeC9IaWNBRVlSVkFIOG43Q2dwQ1VwWURhSDl5T3ZSYWc5b0pUZ2xDZUN2U3hTSjg0S25nYXNJd3ErQVBjQ1Y4VEtzWEhnaUtQR2Z3QjF4U0x6Q2E2d3FiVHFnUi8zdk9DRXVFT1lKRndOM0FqY0JQd00rRGZ6SHl5aDVMWWM0RjlnRXZHa1duUERVMFREcDhncEpSejA4VUNjaGd4alRmMERTL2tZWTRmbGUyVVBTdXhWaVIvOVArQ0orNTdlU05pcEVZMXN6UTFQWHZwblZrb3FpS0E0QlAyWG9hSnNjQXM1bWFQTUY5UHFEL212TTdFSGdia0w5dncvYzQrZVhZMDdpM0dNN2NGMVJGQlhESFBQVWFhdjdtZnVCNnhsdmdqWVRiSFdNNFJqQkovek5lOUdQdmR6SndCMUxYR2NVSlRBQVBsUFg5UjR6Rzh4S2NHNXFlQzlBMGtNTjB4UE4wV0ZKRjdyNWlTYm9ZSy9YaTkvZjdjZm1KWjN2NVNzZGE4NG1tYUphMGtGSkw1SkhhS2N0aHpZZFVCeU9YdHM4VGpBUkx3RjJBdDhrak5ibWdMUDcvWDRzSDgzTmVtQVhjQnZoZVFaTXBpYjBxZ1dDbWZ1OE8rVHU5UUp2ZVErUDZBV1ZwSDlMZXBla1gvcnhtTFRaSXVtY3BPeGhTVytXOUhzL2xxWWlVMkppdjhrUE81a3pqZzhzNmNvUmdvdUNlbHpTVGttL1NNNXRrTFNyb2JUN0pMMVYwaU1qcmxIcldNRS9xcEFHdmRWZnIxWVhzMlFhRGtsZnFkRkQwaWkweHhTR25sZEx1dDViNjZXSjBxSVM3cGYwSGtsZlM0NmxTMVh1a2ZRaFNmc2tYU3ZwWEE5SGRCZEpWcFlsa240OVFtQ3BFdVlsZlVmU055VHRrWFJibzN6ODI1ZjBDVW5uU2JyWGp6MG5hYS9DdkNJNmZVbDZXbUVlMEsyV242S2hHZnAySXNBbXFma1lTUHFBUnR2eTlOaGpycWhQZWZtYkcyV2ZrZlJWdFd4NlprbnpmMWppWEl6alY4QmhRaWhpMUdnblBrOEZ2QjY0bjVCejNnaDhGRGdLM0FKY0F1d3NpdUxMMFBHMW94b3VUOW5iTUNWTjBoREZGUnE5RkxIWkc2SS9PZXBscjBsdHZtWmc4alZMUGFBLzRYd011UDBPMkVhWUd5d1ZoRnZjVjBENHNieVMwQ05RV0RQNnJhSW80dUtBN3FLaEQ3akNXK3U0TVh4Y2pQdEhTUmRKK3BPV1AvT04xN3hGMGxaL1B5ZnBOTDkzdDMyQVFnamd6QW5GNGd6NUxFSkMvM3NNWjdPVGlCT3NTNEhIZ2VjSk0rakwvWGluRmFDeUxBV2M0NStYR3BoSGs3S0RrTkFwQ2VabHVmbUFHdGhDeUFjWXNMM3R0R1Nyc3hCSlptYVM5R0xnSUhBYWt6TmROYUhWZjV3d3dybVkwQ09XRzh1SndvNDlhcHVaUFNtcGFHTTAxSFlQaU1tUUN3bkNyNWpjS0l6d201dTNBcThGRGhDZVk3a2ptdlQ2enhMTUViVFVDOXBXUURRL0IxYnduV2lHRFBnazhFRmdIL0FUaHNtZFNSSFJLT3psbEQweDBYRDgvLzRKbzU5eDFNbDNicGYwUGtuWEpPZmp0cVZ4TStaSzBoRkpML042dEdLT1c3bHA4ckJuQUU4QXAvam5tSDRzV1g3ZFVwOXhHYUZWdnhINFhGSm0wTGllQ0NPakw1aloxeVgxMGkyeEp6d2FSa0hmcGhBTy9wVkN3Q3hsb0tWbnVpbnByUGhHejdSOVZ0S05DakdoVWZ4WjBxdlVjaXlvOVZpc21WRVVCWVBCNEhUZ0hjQjdnWXVBclY0azJ2VkpUblpBYU5VSGdCdk1yRFl6NnJyZUN1d0huaUw0aTNsQ2x1MUpNenNpSDRtdCtvTWREMmk0TzNLeElYaXNmNHRDdlAvblNZdU51eDlIRVk4L0xHbTlRcWF0cDBhR0srNjJUKzgveGNlZGJUVGNNYm5ZMGoxUGNMNmt1eHZDYmpyVytQa0N2MWJadUc0dlh0dGZSUmIrRWlUS01BZ3RWeUhCOGtBaTlMNk9UVFgrSmd0MkRWQ1NzZkllc1ZjaFR4eVo4NzgzZWZsdUpkYW5SYW9JU1pza2ZVbkRrVk1sNldvL2x4V3dsalRzK3paSlAzQWxYT2ZIc2dMV211aFlZZEUvN0pmMGxlZzcycTVmWjNDbm0vcUg3SURiSUxmNlRDYVR5V1F5bVV3bWs4bGtNcGxNSmpPWkhNSnREMGxXNFA5Y1BqTTlra2EvSVc1K3kweVJaQ0ZZVlFEcnNobWFQaTd6WHZ4eGkvVXQxNmVMbE1TTmlaSk9WdGQzQzA0UlgyS3pDWVliTkk0Q3AyWWxyRDIrbW1NVHZyblFraE54NncvQVhHZFhESzhSTHQ5MS9wcUwveW5xZjV5dnBJMWVxUGJYWEtlMzhyOEFra2E5K0JNS1pqYVhsdmt2WVJOZlZxczdFTGNBQUFBQVNVVk9SSzVDWUlJPSIvPjwvc3ZnPgo=",
+    claude: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9IiNmZmZmZmYiIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTQuNzA5IDE1Ljk1NWw0LjcyLTIuNjQ3LjA4LS4yMy0uMDgtLjEyOEg5LjJsLS43OS0uMDQ4LTIuNjk4LS4wNzMtMi4zMzktLjA5Ny0yLjI2Ni0uMTIyLS41NzEtLjEyMUwwIDExLjc4NGwuMDU1LS4zNTIuNDgtLjMyMS42ODYuMDYgMS41Mi4xMDMgMi4yNzguMTU4IDEuNjUyLjA5NyAyLjQ0OS4yNTVoLjM4OWwuMDU1LS4xNTctLjEzNC0uMDk4LS4xMDMtLjA5Ny0yLjM1OC0xLjU5Ni0yLjU1Mi0xLjY4OC0xLjMzNi0uOTcyLS43MjQtLjQ5MS0uMzY0LS40NjItLjE1OC0xLjAwOC42NTYtLjcyMi44ODEuMDYuMjI1LjA2MS44OTMuNjg2IDEuOTA4IDEuNDc2IDIuNDkxIDEuODMzLjM2NS4zMDQuMTQ1LS4xMDMuMDE5LS4wNzMtLjE2NC0uMjc0LTEuMzU1LTIuNDQ2LTEuNDQ2LTIuNDktLjY0NC0xLjAzMi0uMTctLjYxOWEyLjk3IDIuOTcgMCAwMS0uMTA0LS43MjlMNi4yODMuMTM0IDYuNjk2IDBsLjk5Ni4xMzQuNDIuMzY0LjYyIDEuNDE0IDEuMDAyIDIuMjI5IDEuNTU1IDMuMDMuNDU2Ljg5OC4yNDMuODMyLjA5MS4yNTVoLjE1OFY5LjAxbC4xMjgtMS43MDYuMjM3LTIuMDk1LjIzLTIuNjk1LjA4LS43Ni4zNzYtLjkxLjc0Ny0uNDkyLjU4NC4yOC40OC42ODUtLjA2Ny40NDQtLjI4NiAxLjg1MS0uNTU5IDIuOTAzLS4zNjQgMS45NDJoLjIxMmwuMjQzLS4yNDIuOTg1LTEuMzA2IDEuNjUyLTIuMDY0LjczLS44Mi44NS0uOTA0LjU0Ny0uNDMxaDEuMDMzbC43NiAxLjEyOS0uMzQgMS4xNjYtMS4wNjQgMS4zNDctLjg4MSAxLjE0Mi0xLjI2NCAxLjctLjc5IDEuMzYuMDczLjExLjE4OC0uMDIgMi44NTYtLjYwNiAxLjU0My0uMjggMS44NDEtLjMxNS44MzMuMzg4LjA5MS4zOTUtLjMyOC44MDctMS45NjkuNDg2LTIuMzA5LjQ2Mi0zLjQzOS44MTMtLjA0Mi4wMy4wNDkuMDYxIDEuNTQ5LjE0Ni42NjIuMDM2aDEuNjIybDMuMDIuMjI1Ljc5LjUyMi40NzQuNjM4LS4wNzkuNDg1LTEuMjE1LjYyLTEuNjQtLjM4OS0zLjgyOS0uOTEtMS4zMTItLjMyOWgtLjE4MnYuMTFsMS4wOTMgMS4wNjggMi4wMDYgMS44MSAyLjUwOSAyLjMzLjEyNy41NzgtLjMyMi40NTUtLjM0LS4wNDktMi4yMDUtMS42NTctLjg1MS0uNzQ3LTEuOTI2LTEuNjJoLS4xMjh2LjE3bC40NDQuNjQ5IDIuMzQ1IDMuNTIxLjEyMiAxLjA4LS4xNy4zNTMtLjYwOC4yMTMtLjY2OC0uMTIyLTEuMzc0LTEuOTI1LTEuNDE1LTIuMTY3LTEuMTQzLTEuOTQzLS4xNC4wOC0uNjc0IDcuMjU0LS4zMTYuMzctLjcyOS4yOC0uNjA3LS40NjEtLjMyMi0uNzQ3LjMyMi0xLjQ3Ni4zODktMS45MjQuMzE1LTEuNTMuMjg2LTEuOS4xNy0uNjMyLS4wMTItLjA0Mi0uMTQuMDE4LTEuNDM0IDEuOTY3LTIuMTggMi45NDUtMS43MjYgMS44NDUtLjQxNC4xNjQtLjcxNy0uMzcuMDY3LS42NjIuNDAxLS41ODkgMi4zODgtMy4wMzYgMS40NC0xLjg4Mi45My0xLjA4Ni0uMDA2LS4xNThoLS4wNTVMNC4xMzIgMTguNTZsLTEuMTMuMTQ2LS40ODctLjQ1Ni4wNjEtLjc0Ni4yMzEtLjI0MyAxLjkwOC0xLjMxMi0uMDA2LjAwNnoiPjwvcGF0aD48L3N2Zz4=",
+    deepseek: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9IiNmZmZmZmYiIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTIzLjc0OCA0LjQ4MmMtLjI1NC0uMTI0LS4zNjQuMTEzLS41MTIuMjM0LS4wNTEuMDM5LS4wOTQuMDktLjEzNy4xMzYtLjM3Mi4zOTctLjgwNi42NTctMS4zNzMuNjI2LS44MjktLjA0Ni0xLjUzNy4yMTQtMi4xNjMuODQ4LS4xMzMtLjc4Mi0uNTc1LTEuMjQ4LTEuMjQ3LTEuNTQ4LS4zNTItLjE1Ni0uNzA4LS4zMTEtLjk1NS0uNjUtLjE3Mi0uMjQxLS4yMTktLjUxLS4zMDUtLjc3NC0uMDU1LS4xNi0uMTEtLjMyMy0uMjkzLS4zNS0uMi0uMDMxLS4yNzguMTM2LS4zNTYuMjc2LS4zMTMuNTcyLS40MzQgMS4yMDItLjQyMiAxLjg0LjAyNyAxLjQzNi42MzMgMi41OCAxLjgzOCAzLjM5My4xMzcuMDkzLjE3Mi4xODcuMTI5LjMyMy0uMDgyLjI4LS4xOC41NTItLjI2Ni44MzMtLjA1NS4xNzktLjEzNy4yMTctLjMyOS4xNGE1LjUyNiA1LjUyNiAwIDAxLTEuNzM2LTEuMThjLS44NTctLjgyOC0xLjYzMS0xLjc0Mi0yLjU5Ny0yLjQ1OGExMS4zNjUgMTEuMzY1IDAgMDAtLjY4OS0uNDcxYy0uOTg1LS45NTcuMTMtMS43NDMuMzg4LTEuODM2LjI3LS4wOTguMDkzLS40MzItLjc3OS0uNDI4LS44NzIuMDA0LTEuNjcuMjk1LTIuNjg3LjY4NGEzLjA1NSAzLjA1NSAwIDAxLS40NjUuMTM3IDkuNTk3IDkuNTk3IDAgMDAtMi44ODMtLjEwMmMtMS44ODUuMjEtMy4zOSAxLjEwMi00LjQ5NyAyLjYyM0MuMDgyIDguNjA2LS4yMzEgMTAuNjg0LjE1MiAxMi44NWMuNDAzIDIuMjg0IDEuNTY5IDQuMTc1IDMuMzYgNS42NTMgMS44NTggMS41MzMgMy45OTcgMi4yODQgNi40MzggMi4xNCAxLjQ4Mi0uMDg1IDMuMTMzLS4yODQgNC45OTQtMS44Ni40Ny4yMzQuOTYyLjMyNyAxLjc4LjM5Ny42My4wNTkgMS4yMzYtLjAzIDEuNzA1LS4xMjguNzM1LS4xNTYuNjg0LS44MzcuNDE5LS45NjEtMi4xNTUtMS4wMDQtMS42ODItLjU5NS0yLjExMy0uOTI2IDEuMDk2LTEuMjk2IDIuNzQ2LTIuNjQyIDMuMzkyLTcuMDAzLjA1LS4zNDcuMDA3LS41NjUgMC0uODQ1LS4wMDQtLjE3LjAzNS0uMjM3LjIzLS4yNTZhNC4xNzMgNC4xNzMgMCAwMDEuNTQ1LS40NzVjMS4zOTYtLjc2MyAxLjk2LTIuMDE1IDIuMDkzLTMuNTE3LjAyLS4yMy0uMDA0LS40NjctLjI0Ny0uNTg4ek0xMS41ODEgMThjLTIuMDg5LTEuNjQyLTMuMTAyLTIuMTgzLTMuNTItMi4xNi0uMzkyLjAyNC0uMzIxLjQ3MS0uMjM1Ljc2My4wOS4yODguMjA3LjQ4Ni4zNzEuNzM5LjExNC4xNjcuMTkyLjQxNi0uMTEzLjYwMy0uNjczLjQxNi0xLjg0Mi0uMTQtMS44OTctLjE2Ny0xLjM2MS0uODAyLTIuNS0xLjg2LTMuMzAxLTMuMzA3LS43NzQtMS4zOTMtMS4yMjQtMi44ODctMS4yOTgtNC40ODItLjAyLS4zODYuMDkzLS41MjIuNDc3LS41OTJhNC42OTYgNC42OTYgMCAwMTEuNTI5LS4wMzljMi4xMzIuMzEyIDMuOTQ2IDEuMjY1IDUuNDY4IDIuNzc0Ljg2OC44NiAxLjUyNSAxLjg4NyAyLjIwMiAyLjg5MS43MiAxLjA2NiAxLjQ5NCAyLjA4MiAyLjQ4IDIuOTE0LjM0OC4yOTIuNjI1LjUxNC44OTEuNjc3LS44MDIuMDktMi4xNC4xMS0zLjA1NC0uNjE0em0xLTYuNDRhLjMwNi4zMDYgMCAwMS40MTUtLjI4Ny4zMDIuMzAyIDAgMDEuMi4yODguMzA2LjMwNiAwIDAxLS4zMS4zMDcuMzAzLjMwMyAwIDAxLS4zMDQtLjMwOHptMy4xMSAxLjU5NmMtLjIuMDgxLS4zOTkuMTUxLS41OS4xNmExLjI0NSAxLjI0NSAwIDAxLS43OTgtLjI1NGMtLjI3NC0uMjMtLjQ3LS4zNTgtLjU1Mi0uNzU4YTEuNzMgMS43MyAwIDAxLjAxNi0uNTg4Yy4wNy0uMzI3LS4wMDgtLjUzNy0uMjM5LS43MjctLjE4Ny0uMTU2LS40MjYtLjE5OS0uNjg4LS4xOTlhLjU1OS41NTkgMCAwMS0uMjU0LS4wNzhjLS4xMS0uMDU0LS4yLS4xOS0uMTE0LS4zNTguMDI4LS4wNTQuMTYtLjE4Ni4xOTItLjIxLjM1Ni0uMjAyLjc2Ny0uMTM2IDEuMTQ2LjAxNi4zNTIuMTQ0LjYxOC40MDggMS4wMDEuNzgyLjM5MS40NTEuNDYyLjU3Ni42ODUuOTE0LjE3Ni4yNjUuMzM2LjUzNy40NDUuODQ4LjA2Ny4xOTUtLjAxOS4zNTQtLjI1LjQ1MnoiPjwvcGF0aD48L3N2Zz4=",
+    gemini: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9IiNmZmZmZmYiIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTIwLjYxNiAxMC44MzVhMTQuMTQ3IDE0LjE0NyAwIDAxLTQuNDUtMy4wMDEgMTQuMTExIDE0LjExMSAwIDAxLTMuNjc4LTYuNDUyLjUwMy41MDMgMCAwMC0uOTc1IDAgMTQuMTM0IDE0LjEzNCAwIDAxLTMuNjc5IDYuNDUyIDE0LjE1NSAxNC4xNTUgMCAwMS00LjQ1IDMuMDAxYy0uNjUuMjgtMS4zMTguNTA1LTIuMDAyLjY3OGEuNTAyLjUwMiAwIDAwMCAuOTc1Yy42ODQuMTcyIDEuMzUuMzk3IDIuMDAyLjY3N2ExNC4xNDcgMTQuMTQ3IDAgMDE0LjQ1IDMuMDAxIDE0LjExMiAxNC4xMTIgMCAwMTMuNjc5IDYuNDUzLjUwMi41MDIgMCAwMC45NzUgMGMuMTcyLS42ODUuMzk3LTEuMzUxLjY3Ny0yLjAwM2ExNC4xNDUgMTQuMTQ1IDAgMDEzLjAwMS00LjQ1IDE0LjExMyAxNC4xMTMgMCAwMTYuNDUzLTMuNjc4LjUwMy41MDMgMCAwMDAtLjk3NSAxMy4yNDUgMTMuMjQ1IDAgMDEtMi4wMDMtLjY3OHoiPjwvcGF0aD48L3N2Zz4=",
+    grok: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9IiNmZmZmZmYiIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTkuMjcgMTUuMjlsNy45NzgtNS44OTdjLjM5MS0uMjkuOTUtLjE3NyAxLjEzNy4yNzIuOTggMi4zNjkuNTQyIDUuMjE1LTEuNDEgNy4xNjktMS45NTEgMS45NTQtNC42NjcgMi4zODItNy4xNDkgMS40MDZsLTIuNzExIDEuMjU3YzMuODg5IDIuNjYxIDguNjExIDIuMDAzIDExLjU2Mi0uOTUzIDIuMzQxLTIuMzQ0IDMuMDY2LTUuNTM5IDIuMzg4LTguNDJsLjAwNi4wMDdjLS45ODMtNC4yMzIuMjQyLTUuOTI0IDIuNzUtOS4zODMuMDYtLjA4Mi4xMi0uMTY0LjE3OS0uMjQ4bC0zLjMwMSAzLjMwNXYtLjAxTDkuMjY3IDE1LjI5Mk03LjYyMyAxNi43MjNjLTIuNzkyLTIuNjctMi4zMS02LjgwMS4wNzEtOS4xODQgMS43NjEtMS43NjMgNC42NDctMi40ODMgNy4xNjYtMS40MjVsMi43MDUtMS4yNWE3LjgwOCA3LjgwOCAwIDAwLTEuODI5LTFBOC45NzUgOC45NzUgMCAwMDUuOTg0IDUuODNjLTIuNTMzIDIuNTM2LTMuMzMgNi40MzYtMS45NjIgOS43NjQgMS4wMjIgMi40ODctLjY1MyA0LjI0Ni0yLjM0IDYuMDIyLS41OTkuNjMtMS4xOTkgMS4yNTktMS42ODIgMS45MjVsNy42Mi02LjgxNSI+PC9wYXRoPjwvc3ZnPg==",
+    moonshot: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9IiNmZmZmZmYiIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTEuMDUyIDE2LjkxNmw5LjUzOSAyLjU1MmEyMS4wMDcgMjEuMDA3IDAgMDAuMDYgMi4wMzNsNS45NTYgMS41OTNhMTEuOTk3IDExLjk5NyAwIDAxLTUuNTg2Ljg2NWwtLjE4LS4wMTYtLjA0NC0uMDA0LS4wODQtLjAwOS0uMDk0LS4wMWExMS42MDUgMTEuNjA1IDAgMDEtLjE1Ny0uMDJsLS4xMDctLjAxNC0uMTEtLjAxNmExMS45NjIgMTEuOTYyIDAgMDEtLjMyLS4wNTFsLS4wNDItLjAwOC0uMDc1LS4wMTMtLjEwNy0uMDItLjA3LS4wMTUtLjA5My0uMDE5LS4wNzUtLjAxNi0uMDk1LS4wMi0uMDk3LS4wMjMtLjA5NC0uMDIyLS4wNjgtLjAxNy0uMDg4LS4wMjItLjA5LS4wMjQtLjA5NS0uMDI1LS4wODItLjAyMy0uMTA5LS4wMy0uMDYyLS4wMi0uMDg0LS4wMjUtLjA5My0uMDI4LS4xMDUtLjAzNC0uMDU4LS4wMTktLjA4LS4wMjYtLjA5LS4wMzEtLjA2Ni0uMDI0YTYuMjkzIDYuMjkzIDAgMDEtLjA0NC0uMDE1bC0uMDY4LS4wMjUtLjEwMS0uMDM3LS4wNTctLjAyMi0uMDgtLjAzLS4wODctLjAzNS0uMDg4LS4wMzUtLjA3OS0uMDMyLS4wOTUtLjA0LS4wNjMtLjAyOC0uMDYzLS4wMjdhNS42NTUgNS42NTUgMCAwMS0uMDQxLS4wMThsLS4wNjYtLjAzLS4xMDMtLjA0Ny0uMDUyLS4wMjQtLjA5Ni0uMDQ2LS4wNjItLjAzLS4wODQtLjA0LS4wODYtLjA0NC0uMDkzLS4wNDctLjA1Mi0uMDI3LS4xMDMtLjA1NS0uMDU3LS4wMy0uMDU4LS4wMzJhNi40OSA2LjQ5IDAgMDEtLjA0Ni0uMDI2bC0uMDk0LS4wNTMtLjA2LS4wMzQtLjA1MS0uMDMtLjA3Mi0uMDQxLS4wODItLjA1LS4wOTMtLjA1Ni0uMDUyLS4wMzItLjA4NC0uMDUzLS4wNjEtLjAzOS0uMDc5LS4wNS0uMDctLjA0Ny0uMDUzLS4wMzVhNy43ODUgNy43ODUgMCAwMS0uMDU0LS4wMzZsLS4wNDQtLjAzLS4wNDQtLjAzYTYuMDY2IDYuMDY2IDAgMDEtLjA0LS4wMjhsLS4wNTctLjA0LS4wNzYtLjA1NC0uMDY5LS4wNS0uMDc0LS4wNTQtLjA1Ni0uMDQyLS4wNzYtLjA1Ny0uMDc2LS4wNTktLjA4Ni0uMDY3LS4wNDUtLjAzNS0uMDY0LS4wNTItLjA3NC0uMDYtLjA4OS0uMDczLS4wNDYtLjAzOS0uMDQ2LS4wMzlhNy41MTYgNy41MTYgMCAwMS0uMDQzLS4wMzdsLS4wNDUtLjA0LS4wNjEtLjA1My0uMDctLjA2Mi0uMDY4LS4wNi0uMDYyLS4wNTgtLjA2Ny0uMDYyLS4wNTMtLjA1LS4wODgtLjA4NGExMy4yOCAxMy4yOCAwIDAxLS4wOTktLjA5N2wtLjAyOS0uMDI4LS4wNDEtLjA0Mi0uMDY5LS4wNy0uMDUtLjA1MS0uMDUtLjA1M2E2LjQ1NyA2LjQ1NyAwIDAxLS4xNjgtLjE3OWwtLjA4LS4wODgtLjA2Mi0uMDctLjA3MS0uMDgtLjA0Mi0uMDQ5LS4wNTMtLjA2Mi0uMDU4LS4wNjgtLjA0Ni0uMDU2YTcuMTc1IDcuMTc1IDAgMDEtLjAyNy0uMDMzbC0uMDQ1LS4wNTUtLjA2Ni0uMDgyLS4wNDEtLjA1Mi0uMDUtLjA2NC0uMDItLjAyNWExMS45OSAxMS45OSAwIDAxLTEuNDQtMi40MDJ6bS0xLjAyLTUuNzk0bDExLjM1MyAzLjAzN2EyMC40NjggMjAuNDY4IDAgMDAtLjQ2OSAyLjAxMWwxMC44MTcgMi44OTRhMTIuMDc2IDEyLjA3NiAwIDAxLTEuODQ1IDIuMDA1TC42NTcgMTUuOTIzbC0uMDE2LS4wNDYtLjAzNS0uMTA0YTExLjk2NSAxMS45NjUgMCAwMS0uMDUtLjE1M2wtLjAwNy0uMDIzYTExLjg5NiAxMS44OTYgMCAwMS0uMjA3LS43NDFsLS4wMy0uMTI2LS4wMTgtLjA4LS4wMjEtLjA5Ny0uMDE4LS4wODEtLjAxOC0uMDktLjAxNy0uMDg0LS4wMTgtLjA5NGMtLjAyNi0uMTQxLS4wNS0uMjgzLS4wNzEtLjQyNmwtLjAxNy0uMTE4LS4wMTEtLjA4My0uMDEzLS4xMDJhMTIuMDEgMTIuMDEgMCAwMS0uMDE5LS4xNjFsLS4wMDUtLjA0N2ExMi4xMiAxMi4xMiAwIDAxLS4wMzQtMi4xNDV6bTEuNTkzLTUuMTVsMTEuOTQ4IDMuMTk2Yy0uMzY4LjYwNS0uNzA1IDEuMjMxLTEuMDEgMS44NzVsMTEuMjk1IDMuMDIyYy0uMTQyLjgyLS4zNjggMS42MTItLjY2OCAyLjM2NWwtMTEuNTUtMy4wOUwuMTI0IDEwLjI2bC4wMTUtLjEuMDA4LS4wNDkuMDEtLjA2Ny4wMTUtLjA4Ny4wMTgtLjA5OGMuMDI2LS4xNDguMDU2LS4yOTUuMDg4LS40NDJsLjAyOC0uMTI0LjAyLS4wODUuMDI0LS4wOTdjLjAyMi0uMDkuMDQ1LS4xOC4wNy0uMjY4bC4wMjgtLjEwMi4wMjMtLjA4My4wMy0uMS4wMjUtLjA4Mi4wMy0uMDk2LjAyNi0uMDgyLjAzMS0uMDk1YTExLjg5NiAxMS44OTYgMCAwMTEuMDEtMi4yMzJ6bTQuNDQyLTQuNEwxNy4zNTIgNC41OWEyMC43NyAyMC43NyAwIDAwLTEuNjg4IDEuNzIxbDcuODIzIDIuMDkzYy4yNjcuODUyLjQ0MiAxLjc0NC41MTMgMi42NjVMMi4xMDYgNS4yMTNsLjA0NS0uMDY1LjAyNy0uMDQuMDQtLjA1NS4wNDYtLjA2NS4wNTUtLjA3Ni4wNTQtLjA3Mi4wNjQtLjA4Ni4wNS0uMDY1LjA1Ny0uMDczLjA1NS0uMDcuMDYtLjA3NC4wNTUtLjA2OS4wNjUtLjA3Ny4wNTQtLjA2Ni4wNjYtLjA3Ny4wNTMtLjA2LjA3Mi0uMDgyLjA1My0uMDYuMDY3LS4wNzQuMDU0LS4wNTguMDczLS4wNzguMDU4LS4wNi4wNjMtLjA2Ny4xNjgtLjE3LjEtLjA5OC4wNTktLjA1Ni4wNzYtLjA3MWExMi4wODQgMTIuMDg0IDAgMDEyLjI3Mi0xLjY3N3pNMTIuMDE3IDBoLjA5N2wuMDgyLjAwMS4wNjkuMDAxLjA1NC4wMDIuMDY4LjAwMi4wNDYuMDAxLjA3Ni4wMDMuMDQ3LjAwMi4wNi4wMDMuMDU0LjAwMi4wODcuMDA1LjEwNS4wMDcuMTQ0LjAxMS4wODguMDA3LjA0NC4wMDQuMDc3LjAwOC4wODIuMDA4LjA0Ny4wMDUuMTAyLjAxMi4wNS4wMDYuMTA4LjAxNC4wODEuMDEuMDQyLjAwNi4wNjUuMDEuMjA3LjAzMi4wNy4wMTIuMDY1LjAxMS4xNC4wMjYuMDkyLjAxOC4xMS4wMjIuMDQ2LjAxLjA3NS4wMTYuMDQxLjAxTDE0LjcuM2wuMDQyLjAxLjA2NS4wMTUuMDQ5LjAxMi4wNzEuMDE3LjA5Ni4wMjQuMTEyLjAzLjExMy4wMy4xMTMuMDMyLjA1LjAxNS4wNy4wMi4wNzguMDI0LjA3My4wMjMuMDUuMDE2LjA1LjAxNi4wNzYuMDI1LjA5OS4wMzMuMTAyLjAzNi4wNDguMDE3LjA2NC4wMjMuMDkzLjAzNC4xMS4wNDEuMTE2LjA0NS4xLjA0LjA0Ny4wMi4wNi4wMjQuMDQxLjAxOC4wNjMuMDI2LjA0LjAxOC4wNTcuMDI1LjExLjA0OC4xLjA0Ni4wNzQuMDM1LjA3NS4wMzYuMDYuMDI4LjA5Mi4wNDYuMDkxLjA0NS4xMDIuMDUyLjA1My4wMjguMDQ5LjAyNi4wNDYuMDI0LjA2LjAzMy4wNDEuMDIyLjA1Mi4wMjkuMDg4LjA1LjEwNi4wNi4wODcuMDUxLjA1Ny4wMzQuMDUzLjAzMi4wOTYuMDU5LjA4OC4wNTUuMDk4LjA2Mi4wMzYuMDI0LjA2NC4wNDEuMDg0LjA1Ni4wNC4wMjcuMDYyLjA0Mi4wNjIuMDQzLjAyMy4wMTdjLjA1NC4wMzcuMTA4LjA3NS4xNjEuMTE0bC4wODMuMDYuMDY1LjA0OC4wNTYuMDQzLjA4Ni4wNjUuMDgyLjA2NC4wNC4wMy4wNS4wNDEuMDg2LjA2OS4wNzkuMDY1LjA4NS4wNzFjLjcxMi42IDEuMzUzIDEuMjgzIDEuOTA5IDIuMDMxTDcuMjIyLjk5NGwuMDYyLS4wMjcuMDY1LS4wMjguMDgxLS4wMzQuMDg2LS4wMzVjLjExMy0uMDQ1LjIyNy0uMDkuMzQxLS4xMzFsLjA5Ni0uMDM1LjA5My0uMDMzLjA4NC0uMDMuMDk2LS4wMzFjLjA4Ny0uMDMuMTc2LS4wNTguMjY0LS4wODVsLjA5MS0uMDI3LjA4Ni0uMDI1LjEwMi0uMDMuMDg1LS4wMjMuMS0uMDI2TDkuMDQuMzdsLjA5LS4wMjMuMDkxLS4wMjIuMDk1LS4wMjIuMDktLjAyLjA5OC0uMDIxLjA5MS0uMDIuMDk1LS4wMTguMDkyLS4wMTguMS0uMDE4LjA5MS0uMDE2LjA5OC0uMDE3LjA5Mi0uMDE0LjA5Ny0uMDE1LjA5Mi0uMDEzLjEwMi0uMDEzLjA5MS0uMDEyLjEwNS0uMDEyLjA5LS4wMS4xMDUtLjAxYy4wOTMtLjAxLjE4Ni0uMDE4LjI4LS4wMjRsLjEwNi0uMDA4LjA5LS4wMDUuMTEtLjAwNi4wOTMtLjAwNC4xLS4wMDQuMDk3LS4wMDIuMDk5LS4wMDIuMTk3LS4wMDJ6Ij48L3BhdGg+PC9zdmc+",
+    openai: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9IiNmZmZmZmYiIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTkuMjA1IDguNjU4di0yLjI2YzAtLjE5LjA3Mi0uMzMzLjIzOC0uNDI4bDQuNTQzLTIuNjE2Yy42MTktLjM1NyAxLjM1Ni0uNTIzIDIuMTE3LS41MjMgMi44NTQgMCA0LjY2MiAyLjIxMiA0LjY2MiA0LjU2NiAwIC4xNjcgMCAuMzU3LS4wMjQuNTQ3bC00LjcxLTIuNzU5YS43OTcuNzk3IDAgMDAtLjg1NiAwbC01Ljk3IDMuNDczem0xMC42MDkgOC44VjEyLjA2YzAtLjMzMy0uMTQzLS41Ny0uNDI5LS43MzdsLTUuOTctMy40NzMgMS45NS0xLjExOGEuNDMzLjQzMyAwIDAxLjQ3NiAwbDQuNTQzIDIuNjE3YzEuMzA5Ljc2IDIuMTg5IDIuMzc4IDIuMTg5IDMuOTQ4IDAgMS44MDgtMS4wNyAzLjQ3My0yLjc2IDQuMTYzek03LjgwMiAxMi43MDNsLTEuOTUtMS4xNDJjLS4xNjctLjA5NS0uMjM5LS4yMzgtLjIzOS0uNDI4VjUuODk5YzAtMi41NDUgMS45NS00LjQ3MiA0LjU5MS00LjQ3MiAxIDAgMS45MjcuMzMzIDIuNzEyLjkyOEw4LjIzIDUuMDY3Yy0uMjg1LjE2Ni0uNDI4LjQwNC0uNDI4LjczN3Y2Ljg5OHpNMTIgMTUuMTI4bC0yLjc5NS0xLjU3di0zLjMzTDEyIDguNjU4bDIuNzk1IDEuNTd2My4zM0wxMiAxNS4xMjh6bTEuNzk2IDcuMjNjLTEgMC0xLjkyNy0uMzMyLTIuNzEyLS45MjdsNC42ODYtMi43MTJjLjI4NS0uMTY2LjQyOC0uNDA0LjQyOC0uNzM3di02Ljg5OGwxLjk3NCAxLjE0MmMuMTY3LjA5NS4yMzguMjM4LjIzOC40Mjh2NS4yMzNjMCAyLjU0NS0xLjk3NCA0LjQ3Mi00LjYxNCA0LjQ3MnptLTUuNjM3LTUuMzAzbC00LjU0NC0yLjYxN2MtMS4zMDgtLjc2MS0yLjE4OC0yLjM3OC0yLjE4OC0zLjk0OEE0LjQ4MiA0LjQ4MiAwIDAxNC4yMSA2LjMyN3Y1LjQyM2MwIC4zMzMuMTQzLjU3MS40MjguNzM4bDUuOTQ3IDMuNDQ5LTEuOTUgMS4xMThhLjQzMi40MzIgMCAwMS0uNDc2IDB6bS0uMjYyIDMuOWMtMi42ODggMC00LjY2Mi0yLjAyMS00LjY2Mi00LjUxOSAwLS4xOS4wMjQtLjM4LjA0Ny0uNTdsNC42ODYgMi43MWMuMjg2LjE2Ny41NzEuMTY3Ljg1NiAwbDUuOTctMy40NDh2Mi4yNmMwIC4xOS0uMDcuMzMzLS4yMzcuNDI4bC00LjU0MyAyLjYxNmMtLjYxOS4zNTctMS4zNTYuNTIzLTIuMTE3LjUyM3ptNS44OTkgMi44M2E1Ljk0NyA1Ljk0NyAwIDAwNS44MjctNC43NTZDMjIuMjg3IDE4LjMzOSAyNCAxNS44NCAyNCAxMy4yOTZjMC0xLjY2NS0uNzEzLTMuMjgyLTEuOTk4LTQuNDQ4LjExOS0uNS4xOS0uOTk5LjE5LTEuNDk4IDAtMy40MDEtMi43NTktNS45NDctNS45NDYtNS45NDctLjY0MiAwLTEuMjYuMDk1LTEuODguMzFBNS45NjIgNS45NjIgMCAwMDEwLjIwNSAwYTUuOTQ3IDUuOTQ3IDAgMDAtNS44MjcgNC43NTdDMS43MTMgNS40NDcgMCA3Ljk0NSAwIDEwLjQ5YzAgMS42NjYuNzEzIDMuMjgzIDEuOTk4IDQuNDQ4LS4xMTkuNS0uMTkgMS0uMTkgMS40OTkgMCAzLjQwMSAyLjc1OSA1Ljk0NiA1Ljk0NiA1Ljk0Ni42NDIgMCAxLjI2LS4wOTUgMS44OC0uMzA5YTUuOTYgNS45NiAwIDAwNC4xNjIgMS43MTN6Ij48L3BhdGg+PC9zdmc+",
+    qwen: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9IiNmZmZmZmYiIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTE5LjcxMyAyLjgyNWgtNS45MDdjMC0uMjUxLS4wNjYtLjUwMy0uMTk2LS43MjhMMTIuODE5LjcyOEExLjQ2IDEuNDYgMCAwIDAgMTEuNTU5IDBoLTEuNThjLS41MiAwLTEgLjI3NS0xLjI2LjcyOGwtMi40MiA0LjE5YTEuNDUgMS40NSAwIDAgMCAwIDEuNDUzbC43OTEgMS4zN2MuMjYuNDQ4Ljc0LjcyNyAxLjI2LjcyN2gxMS4zNmMuNTIgMCAxLS4yNzUgMS4yNi0uNzI4bC43OS0xLjM3YTEuNDUgMS40NSAwIDAgMCAwLTEuNDUxbC0uNzktMS4zN2ExLjQ2IDEuNDYgMCAwIDAtMS4yNi0uNzI4ek0uMTk1IDkuOTA1bDIuOTUxIDUuMTE1YTEuNDYgMS40NiAwIDAgMC0uNTMxLjUzMWwtLjc5MSAxLjM3YTEuNDUgMS40NSAwIDAgMCAwIDEuNDUybC43OSAxLjM3Yy4yNi40NDguNzQuNzI3IDEuMjYuNzI3aDQuODRjLjUyIDAgMS0uMjc1IDEuMjYtLjcyOGwuNzktMS4zN2ExLjQ1IDEuNDUgMCAwIDAgMC0xLjQ1MUw1LjA4NiA3LjA4M2ExLjQ2IDEuNDYgMCAwIDAtMS4yNi0uNzI4aC0xLjU4Yy0uNTIgMC0xIC4yNzYtMS4yNi43MjhsLS43OSAxLjM3YTEuNDUgMS40NSAwIDAgMCAwIDEuNDUybTE1Ljg4OCAxMy4zNjcgMi45NTEtNS4xMTVjLjIxNy4xMjUuNDY5LjE5Ni43MjguMTk2aDEuNTgyYy41MiAwIDEtLjI3NSAxLjI2LS43MjhsLjc5LTEuMzdhMS40NSAxLjQ1IDAgMCAwIDAtMS40NTFsLTIuNDItNC4xOTFhMS40NiAxLjQ2IDAgMCAwLTEuMjU5LS43MjhoLTEuNTgyYy0uNTIgMC0xIC4yNzYtMS4yNTkuNzI4bC01LjY3OCA5LjgzOGExLjQ1IDEuNDUgMCAwIDAgMCAxLjQ1MmwuNzkgMS4zN2MuMjYuNDQ4Ljc0LjcyNyAxLjI2LjcyN2gxLjU4MmMuNTIgMCAxLS4yNzUgMS4yNi0uNzI4eiI+PC9wYXRoPjwvc3ZnPg==",
+    zhipu: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9IiNmZmZmZmYiIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTExLjk5MSAyMy41MDNhLjI0LjI0IDAgMDAtLjI0NC4yNDguMjQuMjQgMCAwMC4yNDQuMjQ5LjI0LjI0IDAgMDAuMjQ1LS4yNDkuMjQuMjQgMCAwMC0uMjItLjI0N2wtLjAyNS0uMDAxek05LjY3MSA1LjM2NWExLjY5NyAxLjY5NyAwIDAxMS4wOTkgMi4xMzJsLS4wNzEuMTcyLS4wMTYuMDQtLjAxOC4wNTRjLS4wNy4xNi0uMTA0LjMyLS4xMDQuNDk4LS4wMzUuNzEuNDcgMS4yNzkgMS4xODYgMS4zMTRoLjM2NmMxLjMwOS4wNTMgMi4zMzggMS4xNzMgMi4yODYgMi41MjMtLjA1MiAxLjMzMi0xLjE1MiAyLjM4LTIuNDc4IDIuMzI3aC0uMTc0Yy0uNzE1LjAxOC0xLjI3NC42NC0xLjIzOSAxLjM2OCAwIC4xMjQuMDE4LjIzLjA1My4zMzcuMjA5LjM3My41NC42NTguOTYuOC43NS4yMyAxLjUxNy0uMTI1IDEuOS0uNzgybC4wMTgtLjAzNWMuNDAyLS42NCAxLjE3LS45NiAxLjkyLS43MTEuODU0LjI4NCAxLjM3OCAxLjIyNiAxLjA5OSAyLjE2N2ExLjY2MSAxLjY2MSAwIDAxLTIuMDc3IDEuMTAyIDEuNzExIDEuNzExIDAgMDEtLjkwNy0uNzExbC0uMDE3LS4wMzVjLS4yLS4zMjMtLjQ2My0uNTgtLjg1MS0uNzExbC0uMDU2LS4wMThhMS42NDYgMS42NDYgMCAwMC0xLjk1NC43NDYgMS42NiAxLjY2IDAgMDEtMS4wNjUuNzY0IDEuNjc3IDEuNjc3IDAgMDEtMS45ODktMS4yNzljLS4yMDktLjkwNi4zMzItMS44MyAxLjI1Ny0yLjA0M2ExLjUxIDEuNTEgMCAwMS4yOTYtLjAzNWguMDE4Yy42OC0uMDcxIDEuMTUxLS42MjIgMS4xMTYtMS4zMzNhMS4zMDcgMS4zMDcgMCAwMC0uMjI3LS42OTMgMi41MTUgMi41MTUgMCAwMS0uMzY2LTEuNDAzIDIuMzkgMi4zOSAwIDAxLjM2Ni0xLjIwOGMuMTQtLjE5NS4yMS0uNDQ0LjIyNy0uNjkzLjAxOC0uNzEtLjUwNi0xLjI2MS0xLjE4Ni0xLjMzMmwtLjA3LS4wMThhMS40MyAxLjQzIDAgMDEtLjI5OS0uMDdsLS4wNS0uMDE5YTEuNyAxLjcgMCAwMS0xLjA0Ny0yLjExNCAxLjY4IDEuNjggMCAwMTIuMDk0LTEuMTAxem0tNS41NzUgMTAuMTFjLjI2LS4yNjQuNjM5LS4zNjcuOTk0LS4yNy4zNTUuMDk2LjYzMy4zNzkuNzI4Ljc0LjA5NS4zNjItLjAwNy43NDgtLjI2NyAxLjAxMy0uNDAyLjQxLTEuMDUzLjQxLTEuNDU1IDBhMS4wNjIgMS4wNjIgMCAwMTAtMS40ODJ6bTE0Ljg0NS0uMjk0Yy4zNTktLjA5LjczOC4wMjQuOTkyLjI5Ny4yNTQuMjc0LjM0NC42NjUuMjM3IDEuMDI1LS4xMDcuMzYtLjM5Ni42MzQtLjc1Ni43MTgtLjU1MS4xMjgtMS4xLS4yMi0xLjIzLS43ODFhMS4wNSAxLjA1IDAgMDEuNzU3LTEuMjZ6bS0uMDY0LTQuMzljLjMxNC4zMi40OS43NTMuNDkgMS4yMDYgMCAuNDUyLS4xNzYuODg2LS40OSAxLjIwNi0uMzE1LjMyLS43NC41LTEuMTg1LjUtLjQ0NCAwLS44Ny0uMTgtMS4xODQtLjVhMS43MjcgMS43MjcgMCAwMTAtMi40MTIgMS42NTQgMS42NTQgMCAwMTIuMzY5IDB6bS0xMS4yNDMuMTYzYy4zNjQuNDg0LjQ0NyAxLjEyOC4yMTggMS42OTFhMS42NjUgMS42NjUgMCAwMS0yLjE4OC45MjNjLS44NTUtLjM2LTEuMjYtMS4zNTgtLjkwNy0yLjIyOGExLjY4IDEuNjggMCAwMTEuMzMtMS4wMzhjLjU5My0uMDggMS4xODMuMTY5IDEuNTQ3LjY1MnptMTEuNTQ1LTQuMjIxYy4zNjggMCAuNzA4LjIuODkyLjUyNC4xODQuMzI0LjE4NC43MjQgMCAxLjA0OGExLjAyNiAxLjAyNiAwIDAxLS44OTIuNTI0Yy0uNTY4IDAtMS4wMy0uNDctMS4wMy0xLjA0OCAwLS41NzkuNDYyLTEuMDQ4IDEuMDMtMS4wNDh6bS0xNC4zNTggMGMuMzY4IDAgLjcwNy4yLjg5MS41MjQuMTg0LjMyNC4xODQuNzI0IDAgMS4wNDhhMS4wMjYgMS4wMjYgMCAwMS0uODkxLjUyNGMtLjU2OSAwLTEuMDMtLjQ3LTEuMDMtMS4wNDggMC0uNTc5LjQ2MS0xLjA0OCAxLjAzLTEuMDQ4em0xMC4wMzEtMS40NzVjLjkyNSAwIDEuNjc1Ljc2NCAxLjY3NSAxLjcwNnMtLjc1IDEuNzA1LTEuNjc1IDEuNzA1LTEuNjc0LS43NjMtMS42NzQtMS43MDVjMC0uOTQyLjc1LTEuNzA2IDEuNjc0LTEuNzA2em0tMi42MjYtLjY4NGMuMzYyLS4wODIuNjUzLS4zNTYuNzYxLS43MThhMS4wNjIgMS4wNjIgMCAwMC0uMjM4LTEuMDI4IDEuMDE3IDEuMDE3IDAgMDAtLjk5Ni0uMjk0Yy0uNTQ3LjE0LS44ODEuNy0uNzUyIDEuMjU3LjEzLjU1OC42NzUuOTA3IDEuMjI1Ljc4M3ptMCAxNi44NzZjLjM1OS0uMDg3LjY0NC0uMzYuNzUtLjcyYTEuMDYyIDEuMDYyIDAgMDAtLjIzNy0xLjAxOSAxLjAxOCAxLjAxOCAwIDAwLS45ODUtLjMwMSAxLjAzNyAxLjAzNyAwIDAwLS43NjIuNzE3Yy0uMTA4LjM2MS0uMDE3Ljc1NC4yMzkgMS4wMjguMjQ1LjI2My42MDYuMzc3Ljk1My4zMDVsLjA0My0uMDF6TTE3LjE5IDMuNWEuNjMxLjYzMSAwIDAwLjYyOC0uNjRjMC0uMzU1LS4yNzktLjY0LS42MjgtLjY0YS42MzEuNjMxIDAgMDAtLjYyOC42NGMwIC4zNTUuMjguNjQuNjI4LjY0em0tMTAuMzggMGEuNjMxLjYzMSAwIDAwLjYyOC0uNjRjMC0uMzU1LS4yOC0uNjQtLjYyOC0uNjRhLjYzMS42MzEgMCAwMC0uNjI4LjY0YzAgLjM1NS4yNzkuNjQuNjI4LjY0em0tNS4xODIgNy44NTJhLjYzMS42MzEgMCAwMC0uNjI4LjY0YzAgLjM1NC4yOC42MzkuNjI4LjYzOWEuNjMuNjMgMCAwMC42MjctLjYwNmwuMDAxLS4wMzRhLjYyLjYyIDAgMDAtLjYyOC0uNjR6bTUuMTgyIDkuMTNhLjYzMS42MzEgMCAwMC0uNjI4LjY0YzAgLjM1NS4yNzkuNjQuNjI4LjY0YS42MzEuNjMxIDAgMDAuNjI4LS42NGMwLS4zNTUtLjI4LS42NC0uNjI4LS42NHptMTAuMzguMDE4YS42MzEuNjMxIDAgMDAtLjYyOC42NGMwIC4zNTUuMjguNjQuNjI4LjY0YS42MzEuNjMxIDAgMDAuNjI4LS42NGMwLS4zNTUtLjI3OS0uNjQtLjYyOC0uNjR6bTUuMTgyLTkuMTQ4YS42MzEuNjMxIDAgMDAtLjYyOC42NGMwIC4zNTQuMjc5LjYzOS42MjguNjM5YS42MzEuNjMxIDAgMDAuNjI4LS42NGMwLS4zNTUtLjI4LS42NC0uNjI4LS42NHptLS4zODQtNC45OTJhLjI0LjI0IDAgMDAuMjQ0LS4yNDkuMjQuMjQgMCAwMC0uMjQ0LS4yNDkuMjQuMjQgMCAwMC0uMjQ0LjI0OWMwIC4xNDIuMTIyLjI0OS4yNDQuMjQ5ek0xMS45OTEuNDk3YS4yNC4yNCAwIDAwLjI0NS0uMjQ4QS4yNC4yNCAwIDAwMTEuOTkgMGEuMjQuMjQgMCAwMC0uMjQ0LjI0OWMwIC4xMzMuMTA4LjIzNi4yMjMuMjQ3bC4wMjEuMDAxek0yLjAxMSA2LjM2YS4yNC4yNCAwIDAwLjI0NS0uMjQ5LjI0LjI0IDAgMDAtLjI0NC0uMjQ5LjI0LjI0IDAgMDAtLjI0NC4yNDkuMjQuMjQgMCAwMC4yNDQuMjQ5em0wIDExLjI2M2EuMjQuMjQgMCAwMC0uMjQzLjI0OC4yNC4yNCAwIDAwLjI0NC4yNDkuMjQuMjQgMCAwMC4yNDQtLjI0OS4yNTIuMjUyIDAgMDAtLjI0NC0uMjQ4em0xOS45OTUtLjAxOGEuMjQuMjQgMCAwMC0uMjQ1LjI0OC4yNC4yNCAwIDAwLjI0NS4yNS4yNC4yNCAwIDAwLjI0NC0uMjUuMjUyLjI1MiAwIDAwLS4yNDQtLjI0OHoiPjwvcGF0aD48L3N2Zz4="
+};
+
 /*
  * gateway-treemap - panel implementation (hand-written AMD, no bundler).
  *
@@ -727,9 +747,7 @@
  */
 define(["react", "@grafana/data"], function (React, data) {
     "use strict";
-
     var PanelPlugin = data.PanelPlugin;
-
     var DEFAULT_TOOLTIP =
         "<div><strong>{{label}}</strong></div>" +
         "<div>{{value}} &middot; {{percent}}%</div>";
@@ -737,10 +755,10 @@ define(["react", "@grafana/data"], function (React, data) {
     // Smallest tiles fade towards this neutral grey; large ones get the full
     // saturation of the tile colour (brand grey -> brand blue).
     var SCALE_MIN_COLOR = "#50514f";
-
     // Tile face is three stacked lines: percent (biggest, thin), name, value.
     var PERCENT_FONT_SCALE = 1.5;
-    var VALUE_FONT_SCALE = 0.9;
+    var NAME_FONT_SCALE = 0.85;
+    var VALUE_FONT_SCALE = 0.75;
     var PERCENT_WEIGHT = 300;
     var NAME_WEIGHT = 600;
     var VALUE_WEIGHT = 400;
@@ -749,9 +767,19 @@ define(["react", "@grafana/data"], function (React, data) {
     var VALUE_LINE_HEIGHT = 1.05;
     // Scaled spacing between the percent line and the model name.
     var PERCENT_GAP_SCALE = 0.28;
-
+    // Scaled spacing between the model name and the token count.
+    var NAME_GAP_SCALE = 0.4;
+    // White provider logo sits above the percent line, scaled to the tile.
+    var LOGO_FONT_SCALE = 1.9;
+    var LOGO_GAP_SCALE = 0.4;
+    var NAME_MAX_LINES = 2;
+    function getIcons() {
+        if (typeof globalThis !== "undefined" && globalThis.GwTreemapIcons) {
+            return globalThis.GwTreemapIcons;
+        }
+        return {};
+    }
     // ---- modules ----------------------------------------------------------
-
     function getConstraints() {
         if (typeof globalThis !== "undefined" && globalThis.GwTreemapConstraints) {
             return globalThis.GwTreemapConstraints;
@@ -761,14 +789,12 @@ define(["react", "@grafana/data"], function (React, data) {
         }
         throw new Error("gateway-treemap: constraints module missing");
     }
-
     function getFace() {
         if (typeof globalThis !== "undefined" && globalThis.GwTreemapFace) {
             return globalThis.GwTreemapFace;
         }
         throw new Error("gateway-treemap: face module missing");
     }
-
     var face = getFace();
     var numberOr = face.numberOr;
     var clampNumber = face.clampNumber;
@@ -779,9 +805,7 @@ define(["react", "@grafana/data"], function (React, data) {
     var buildContext = face.buildContext;
     var tilePaddingBox = face.tilePaddingBox;
     var tilePadding = face.tilePadding;
-
     // ---- data model -------------------------------------------------------
-
     function applyConstraints(model, options, width, height) {
         var nodes = getConstraints().computeLayoutValues(model.leaves, width, height, {
             minArea: numberOr(options.minTileArea, 0),
@@ -797,7 +821,6 @@ define(["react", "@grafana/data"], function (React, data) {
         }
         return nodes;
     }
-
     // A hidden, absolutely-positioned copy of a tile's three lines used to
     // measure their natural box dimensions after the tile is rendered.
     function probeLine(boxRef, textRef, fontSize, weight, lineHeight, text) {
@@ -820,15 +843,12 @@ define(["react", "@grafana/data"], function (React, data) {
             )
         );
     }
-
     // ---- component --------------------------------------------------------
-
     function GatewayTreemapPanel(props) {
         var options = props.options || {};
         var theme = props.theme || {};
         var width = Math.max(0, Number(props.width) || 0);
         var height = Math.max(0, Number(props.height) || 0);
-
         var model = React.useMemo(
             function () {
                 return face.buildModel(props.data, options, theme, data);
@@ -847,7 +867,6 @@ define(["react", "@grafana/data"], function (React, data) {
             },
             [nodes, width, height, options.tiling]
         );
-
         var hoverPair = React.useState(null);
         var hover = hoverPair[0];
         var setHover = hoverPair[1];
@@ -858,7 +877,6 @@ define(["react", "@grafana/data"], function (React, data) {
         var fitRef = React.useRef(fit);
         fitRef.current = fit;
         var probeRefs = React.useRef({});
-
         // Measure the hidden probe copy of each tile's three lines after the
         // tiles have been laid out, then show/hide lines so the face never
         // overflows. Runs synchronously before paint to avoid a flash.
@@ -879,19 +897,23 @@ define(["react", "@grafana/data"], function (React, data) {
                     continue;
                 }
                 var pad = entry.pad || { x: 0, y: 0 };
+                var logoH = entry.hasLogo && entry.l && entry.l.box
+                    ? entry.l.box.getBoundingClientRect().height + (entry.logoGap || 0)
+                    : 0;
                 var flags = getConstraints().lineFit(
                     entry.innerW - pad.x * 2,
                     entry.innerH - pad.y * 2,
                     {
+                        logo: logoH,
                         percent: entry.p.box.getBoundingClientRect().height,
-                        name: entry.n.box.getBoundingClientRect().height,
+                        name: entry.n.box.getBoundingClientRect().height + (entry.nameGap || 0),
                         value: entry.v.box.getBoundingClientRect().height
                     },
                     entry.n.text.getBoundingClientRect().width,
                     entry.gap
                 );
                 var prev = fitRef.current[keys[i]];
-                if (!prev || prev.percent !== flags.percent || prev.name !== flags.name) {
+                if (!prev || prev.logo !== flags.logo || prev.percent !== flags.percent || prev.name !== flags.name) {
                     changed = true;
                 }
                 next[keys[i]] = flags;
@@ -900,9 +922,7 @@ define(["react", "@grafana/data"], function (React, data) {
                 setFit(next);
             }
         });
-
         var emptyColor = (theme.colors && theme.colors.text && theme.colors.text.secondary) || "#8e8e8e";
-
         if (width === 0 || height === 0 || rects.length === 0) {
             return React.createElement(
                 "div",
@@ -919,14 +939,12 @@ define(["react", "@grafana/data"], function (React, data) {
                 "No data"
             );
         }
-
         var gap = clampNumber(numberOr(options.tileGap, 2), 0, 24);
         var defaultColor = options.defaultColor || DEFAULT_COLOR;
         var total = face.totalRawValue(nodes);
         var fontSizes = getConstraints().fontSizes(rects, options, gap);
         var colorScales = getConstraints().sizeScales(rects, gap);
         var probeMap = {};
-
         var tiles = rects.map(function (rect, index) {
             var node = rect.node;
             var key = node.key || node.label;
@@ -934,22 +952,36 @@ define(["react", "@grafana/data"], function (React, data) {
             var innerH = Math.max(0, rect.h - gap);
             var baseFont = fontSizes[index];
             var percentFont = baseFont * PERCENT_FONT_SCALE;
-            var nameFont = baseFont;
+            var nameFont = baseFont * NAME_FONT_SCALE;
             var valueFont = baseFont * VALUE_FONT_SCALE;
             var percentGap = baseFont * PERCENT_GAP_SCALE;
+            var nameGap = baseFont * NAME_GAP_SCALE;
+            var logoGap = baseFont * LOGO_GAP_SCALE;
+            var prov = (node.raw && node.raw.prov) || "";
+            var icon = getIcons()[prov] || null;
+            var logoSize = Math.round(Math.max(10, Math.min(baseFont * LOGO_FONT_SCALE, innerH * 0.3, innerW * 0.4)));
             // Larger tiles get the full colour, smaller ones a neutral grey.
             var fill = node.color || mixHex(SCALE_MIN_COLOR, defaultColor, colorScales[index]);
             var context = buildContext(node, innerW, innerH, baseFont, fill, total);
-            var flags = fit[key] || { percent: true, name: true };
+            var flags = fit[key] || { logo: true, percent: true, name: true };
             var pad = tilePaddingBox(innerW, innerH);
-
-            var entry = (probeMap[key] = { innerW: innerW, innerH: innerH, pad: pad, gap: percentGap });
+            var nameBoxW = Math.max(0, innerW - pad.x * 2);
+            var entry = (probeMap[key] = { innerW: innerW, innerH: innerH, pad: pad, gap: percentGap, nameGap: nameGap, logoGap: logoGap, hasLogo: !!icon });
             function lineRef(part, kind) {
                 return function (el) {
                     var slot = entry[part] || (entry[part] = {});
                     slot[kind] = el;
                 };
             }
+            var nameWrapStyle = {
+                display: "-webkit-box",
+                WebkitLineClamp: NAME_MAX_LINES,
+                WebkitBoxOrient: "vertical",
+                overflow: "hidden",
+                whiteSpace: "normal",
+                wordBreak: "break-word",
+                width: nameBoxW
+            };
             var probe = React.createElement(
                 "div",
                 {
@@ -967,12 +999,38 @@ define(["react", "@grafana/data"], function (React, data) {
                         whiteSpace: "nowrap"
                     }
                 },
+                icon
+                    ? React.createElement("div", {
+                        ref: lineRef("l", "box"),
+                        style: { width: logoSize, height: logoSize, marginBottom: logoGap }
+                    })
+                    : null,
                 probeLine(lineRef("p", "box"), lineRef("p", "text"), percentFont, PERCENT_WEIGHT, PERCENT_LINE_HEIGHT, context.percent + "%"),
-                probeLine(lineRef("n", "box"), lineRef("n", "text"), nameFont, NAME_WEIGHT, NAME_LINE_HEIGHT, context.label),
+                React.createElement(
+                    "div",
+                    { ref: lineRef("n", "box"), style: { fontSize: nameFont, fontWeight: NAME_WEIGHT, lineHeight: NAME_LINE_HEIGHT } },
+                    React.createElement("span", { ref: lineRef("n", "text"), style: nameWrapStyle }, context.label)
+                ),
                 probeLine(lineRef("v", "box"), lineRef("v", "text"), valueFont, VALUE_WEIGHT, VALUE_LINE_HEIGHT, context.value)
             );
-
             var lines = [];
+            if (icon && flags.logo) {
+                lines.push(
+                    React.createElement("img", {
+                        key: "logo",
+                        src: icon,
+                        alt: "",
+                        "aria-hidden": "true",
+                        style: {
+                            width: logoSize,
+                            height: logoSize,
+                            objectFit: "contain",
+                            marginBottom: logoGap,
+                            opacity: 0.95
+                        }
+                    })
+                );
+            }
             if (flags.percent) {
                 lines.push(
                     React.createElement(
@@ -1000,7 +1058,15 @@ define(["react", "@grafana/data"], function (React, data) {
                             style: {
                                 fontSize: nameFont + "px",
                                 fontWeight: NAME_WEIGHT,
-                                lineHeight: NAME_LINE_HEIGHT
+                                lineHeight: NAME_LINE_HEIGHT,
+                                display: "-webkit-box",
+                                WebkitLineClamp: NAME_MAX_LINES,
+                                WebkitBoxOrient: "vertical",
+                                overflow: "hidden",
+                                whiteSpace: "normal",
+                                wordBreak: "break-word",
+                                maxWidth: nameBoxW,
+                                marginBottom: nameGap
                             }
                         },
                         context.label
@@ -1022,7 +1088,6 @@ define(["react", "@grafana/data"], function (React, data) {
                     context.value
                 )
             );
-
             return React.createElement(
                 "div",
                 {
@@ -1068,7 +1133,6 @@ define(["react", "@grafana/data"], function (React, data) {
             );
         });
         probeRefs.current = probeMap;
-
         var tooltip = null;
         if (hover && options.tooltipTemplate) {
             var tooltipStyle = {
@@ -1103,7 +1167,6 @@ define(["react", "@grafana/data"], function (React, data) {
                 dangerouslySetInnerHTML: { __html: renderTemplate(options.tooltipTemplate, hover.context) }
             });
         }
-
         return React.createElement(
             "div",
             {
@@ -1114,9 +1177,7 @@ define(["react", "@grafana/data"], function (React, data) {
             tooltip
         );
     }
-
     // ---- plugin registration ---------------------------------------------
-
     // Grafana only applies the dashboard's field config (unit, decimals,
     // color, ...) to panel data when the plugin registers a field config
     // registry, so opt in to the standard options.
@@ -1171,6 +1232,5 @@ define(["react", "@grafana/data"], function (React, data) {
             })
             .addTextInput({ path: "tooltipTemplate", name: "Tooltip template", defaultValue: DEFAULT_TOOLTIP });
     });
-
     return { plugin: plugin };
 });

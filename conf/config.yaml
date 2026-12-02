@@ -53,6 +53,7 @@ plugins:
   - prometheus
   - request-id
   - redact
+  - thinking-display
   - sse-usage
   - limit-count
 plugin_attr:

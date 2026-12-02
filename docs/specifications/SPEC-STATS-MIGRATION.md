@@ -110,6 +110,7 @@ driving this design:
 | `provider_id` | `resolve_provider(json_extract(data,'$.providerID'))`: `cost_calc.PROVIDER_ALIASES` remap, otherwise verbatim (no other provider) | aligns historical ids with canonical gateway ids |
 | `duration_ms` | `time.completed − time_created` when within `[0, 1h)`, else `0` | per-generation wall time; mirrors gateway sse-usage `duration_ms` |
 | `ttft_content_ms` | `min(part.time_created WHERE part.type IN ('text','reasoning','tool')) − time_created`, clamped `[0, 1h)`, else `0` | first output token (text/reasoning/tool), including thinking; mirrors gateway `ttft_content_ms` (completion includes reasoning, so the decode window must too) |
+| `buffered` | `0` (column default) | migrated timing is real per-message delivery, never a gateway-observed burst; `backfill-buffered.sh` excludes `ocm_` rows (SPEC-USEFULNESS-TELEMETRY §2.4) |
 | `pricing_source`, `pricing_snapshot` | `''` | no pricing catalog at migration time |
 | `timestamp` | `datetime(time_created/1000, 'unixepoch')` → ms precision | `time_created` is ms epoch |
 
@@ -279,14 +280,30 @@ reusing the `ch()` curl-POST helper shape from
 `dedupe-model-history.sh`.
 
 ```
-Usage: migrate-opencode-stats.sh [--dry-run] [--force] [--clickhouse-url <url>] [--backup-dir <dir>] [--pricing-file <models.dev.json>]
-Env:   OPENCODE_DBS   colon-separated sqlite paths
-                    (default ~/.local/share/opencode/opencode.db:opencode-dev.db)
+Usage: migrate-opencode-stats.sh [--dry-run] [--force] [--compare-only] [--report-file <path>] [--clickhouse-url <url>] [--backup-dir <dir>] [--pricing-file <models.dev.json>]
+Env:   OPENCODE_DBS   colon-separated sqlite paths (default: auto-discovery
+                     of every ~/.local/share/opencode/shard-*.db plus the
+                     old opencode.db / opencode-dev.db when present)
+       OPENCODE_DATA_DIR  override the discovery root
        CLICKHOUSE_URL default http://localhost:8123
        DATABASE       default llm_gateway
        BATCH_SIZE     default 5000
        MODELS_DEV_URL default https://models.dev/api.json
 ```
+
+Revised opencode sharding: the store is split per project into `shard-*.db`
+files (indexed by `shards.tsv`). Default discovery enumerates all shards, so
+extraction, migration and comparison cover the whole fleet; an explicit
+`OPENCODE_DBS` still overrides.
+
+`--compare-only` stops after dedup and reports assistant messages present in
+the opencode SQLite but absent from the gateway: covered means either a
+migrated `ocm_<msg_id>` row in `usage_log`, or a live `request_log` row with
+the same `session_id` + canonical model within ±5 s of the message start.
+The full missing list (msg id, session, project, model, provider, timestamp,
+tokens, error) is written to `--report-file` (default
+`${TMPDIR:-/tmp}/opencode-missing-messages.tsv`); stdout carries counts and
+per-project/per-model breakdowns. No writes, no pricing stage.
 
 Pipeline (single streaming pass per source, spills nothing to disk except
 one dedup stage file under mktemp):

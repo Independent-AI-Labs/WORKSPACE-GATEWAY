@@ -167,7 +167,7 @@ assert_eq "vector.toml has no hand-written model_norm remap" "0" "$OLD_VRL"
 # ---------- 5. local-model registry sync (include_local toggle source) ----------
 SYNC_DRY=$(bash "$REPO_ROOT/res/scripts/sync-model-registry.sh" --dry-run)
 SYNC_ROWS=$(printf '%s\n' "$SYNC_DRY" | grep -c $'\t')
-SYNC_LOCAL=$(printf '%s\n' "$SYNC_DRY" | grep -c "minicpm5-1b-q8_0.gguf	1	llamafile")
+SYNC_LOCAL=$(printf '%s\n' "$SYNC_DRY" | grep -c "minicpm5-2b-fp8-q8_0.gguf	1	llamafile")
 assert_eq "sync dry-run emits one row per registry model" \
     "$(grep -c '^  [a-z0-9._-]*:' "$REPO_ROOT/conf/model-registry.yaml" )" "$SYNC_ROWS"
 assert_eq "sync marks the llamafile model local" "1" "$SYNC_LOCAL"

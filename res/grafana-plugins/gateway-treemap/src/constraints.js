@@ -267,17 +267,21 @@
         return sizes;
     }
 
-    // Decide which of the three tile-face lines fit, given the measured
-    // heights of the percent/name/value texts, the measured name width and
-    // the content box. `gap` is the scaled spacing inserted between the
-    // percent and name lines (0 when the percent line is absent). The value
-    // line is always shown.
+    // Decide which tile-face lines fit, given the measured heights of the
+    // logo/percent/name/value texts, the measured (possibly wrapped) name width
+    // and the content box. `gap` is the scaled spacing inserted between the
+    // percent and name lines (0 when the percent line is absent). Lines hide in
+    // order logo -> percent -> name as the rect shrinks; the value line always
+    // shows. The name may wrap to two lines, so its measured height already
+    // reflects the wrap and its width is clamped to the content box.
     function lineFit(availW, availH, heights, nameWidth, gap) {
+        var hL = num(heights && heights.logo, 0);
         var hP = num(heights && heights.percent, 0);
         var hN = num(heights && heights.name, 0);
         var hV = num(heights && heights.value, 0);
         var space = num(gap, 0);
         return {
+            logo: availH + 0.5 >= hL + hP + space + hN + hV,
             percent: availH + 0.5 >= hP + space + hN + hV,
             name: availH + 0.5 >= hN + hV && availW + 0.5 >= num(nameWidth, 0)
         };

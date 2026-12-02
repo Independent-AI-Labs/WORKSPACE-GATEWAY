@@ -79,6 +79,7 @@ fidelity: relay `Authorization`, `anthropic-beta`, `anthropic-version`,
                      max_req_body_bytes: 262144, max_resp_body_bytes: 1048576 }
       proxy-buffering: { disable: true }
       redact: { patterns_file: "/etc/apisix/redact-patterns.json" }
+      thinking-display: { display: "summarized" }
       sse-usage: { clickhouse_addr: "http://clickhouse:8123" }
 ```
 
@@ -86,9 +87,22 @@ Notes:
 - No `provider-oauth`, no `key-resolver`, no header rewrites besides the
   path and the plaintext-SSE `accept-encoding: identity` requirement
   shared with every SSE route. `pass_host: node` sends
-  `Host: api.anthropic.com`; every other header, the query string, and
-  the body are client-authored and untouched (REQ FR-2.1). This mirrors
+  `Host: api.anthropic.com`; every other header and the query string are
+  client-authored and untouched (REQ FR-2.1). The body changes only
+  through redaction and `thinking-display` (REQ FR-2.6). This mirrors
   `relay-zai-key` minus any auth assumptions.
+- `thinking-display` (`plugins/custom/thinking-display.lua`, priority
+  2510, decision core `thinking_display_lib.lua`) restores readable
+  thinking summaries on this API-key route only (the coding-plan route
+  excludes it; see §2.2). Claude 4.7+ default `thinking.display` to
+  `"omitted"`, which streams an empty `thinking_delta` plus the
+  signature. On `POST .../v1/messages` it sets `display` on an
+  `adaptive`/`enabled` config that lacks it, and adds
+  `{type: "adaptive", display}` when `thinking` is absent on a
+  default-on model (`^claude-(opus|sonnet|haiku)-5`, `^claude-fable-`,
+  `^claude-mythos-`; override via `default_adaptive_models`). Explicit
+  client `display`, `disabled`, `between_tools`, default-off models,
+  non-JSON bodies, and other paths pass through un-re-encoded.
 - Both an API key (`x-api-key: sk-ant-…`) and a subscription OAuth
   bearer (`Authorization: Bearer …` plus `anthropic-beta:
   oauth-2025-04-20`) relay verbatim; the route is indifferent to which
@@ -99,10 +113,15 @@ Notes:
 
 ### 2.2 `relay-anthropic-coding-plan`
 
-A byte-identical twin of `relay-anthropic` on its own prefix, so
-coding-plan (Claude Pro/Max subscription) traffic is attributable to a
-separate provider. It shares the upstream, plugins, and no-auth contract;
-only `id`, `uri`, and the rewrite regex differ.
+A twin of `relay-anthropic` on its own prefix, so coding-plan (Claude
+Pro/Max subscription) traffic is attributable to a separate provider. It
+shares the upstream and no-auth contract; `id`, `uri`, the rewrite regex,
+and the absence of `thinking-display` differ. The subscription upstream
+buffers the whole response when `thinking.display: "summarized"` is
+requested (burst share ~3% -> ~90% at the thinking-display rollout,
+2026-11-27), which destroys streaming and its timing telemetry, so this
+route deliberately passes the client's thinking config through untouched
+(REQ FR-2.6).
 
 ```yaml
   - id: relay-anthropic-coding-plan

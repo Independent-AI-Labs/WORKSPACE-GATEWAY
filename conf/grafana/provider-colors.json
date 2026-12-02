@@ -1,0 +1,11 @@
+{
+  "claude": "#FFDBAC",
+  "openai": "#10A37F",
+  "gemini": "#4285F4",
+  "deepseek": "#4D6BFE",
+  "qwen": "#615CED",
+  "moonshot": "#110B11",
+  "grok": "#000000",
+  "zhipu": "#0066FF",
+  "openrouter": "#6467F2"
+}

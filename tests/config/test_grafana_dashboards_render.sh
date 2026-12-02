@@ -59,11 +59,27 @@ else
     ko "rendered alerting rawSql is expanded"
 fi
 
+# Backup-freshness alert (AUDIT-PROVISIONING-2026-11-29 item 1).
+BF_ALERT="$REN_PROV/alerting/backup-freshness.yaml"
+if [ -f "$BF_ALERT" ] && ! grep -q '{{sql:' "$BF_ALERT" && grep -q 'rawSql:.*system.backups' "$BF_ALERT"; then
+    ok "backup-freshness alert rendered with expanded rawSql"
+else
+    ko "backup-freshness alert rendered with expanded rawSql"
+fi
+
 # Drift: regenerate into a temp dir and compare byte-for-byte.
 if uv run python "$RENDERER" --check 1>&2; then
     ok "committed rendered tree matches a fresh render"
 else
     ko "committed rendered tree is stale"
+fi
+
+# Inode preservation: Grafana bind-mounts the rendered dirs, so a render must
+# never remove/recreate them (2026-11-28 live-provisioning incident).
+if uv run python "$SCRIPT_DIR/grafana_render_inode_check.py" "$RENDERER" 1>&2; then
+    ok "render preserves mounted directory inodes"
+else
+    ko "render replaces mounted directories (breaks live Grafana)"
 fi
 
 echo ""

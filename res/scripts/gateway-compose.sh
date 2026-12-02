@@ -33,7 +33,7 @@ fi
 COMPOSE_PROJECT="${COMPOSE_PROJECT_NAME:-workspace-gateway-dev}"
 
 usage() {
-    printf 'Usage: %s {build|down|restart-service SERVICE|recreate-service SERVICE|reload-plugins [--force]|logs [SERVICE]|migrate-up|migrate-status|migrate-force VERSION|exec SERVICE -- CMD [ARGS...]}\n' "$0" >&2
+    printf 'Usage: %s {build|down|restart-service SERVICE|stop-service SERVICE|recreate-service SERVICE|reload-plugins [--force]|logs [SERVICE]|migrate-up|migrate-status|migrate-force VERSION|exec SERVICE -- CMD [ARGS...]}\n' "$0" >&2
 }
 
 if [ ! -x "$COMPOSE_BIN" ]; then
@@ -86,6 +86,16 @@ case "${1:-}" in
         fi
         timeout 60 "$PODMAN_PATH" restart --time 30 "$container_id"
         ;;
+    stop-service)
+        # Stop ONE service (e.g. for an offline data migration). Start it
+        # again with recreate-service or restart-service.
+        service="${2:-}"
+        case "$service" in
+            grafana|clickhouse|vector|openbao|prometheus|etcd) ;;
+            *) echo "ERROR: stop-service supports grafana|clickhouse|vector|openbao|prometheus|etcd" >&2; usage; exit 2 ;;
+        esac
+        compose stop "$service"
+        ;;
     recreate-service)
         # Recreate ONE service from the current compose file. Use this (not
         # gw-restart) to apply compose-level changes such as new networks:
@@ -96,7 +106,10 @@ case "${1:-}" in
             grafana|clickhouse|vector|openbao|prometheus|etcd) ;;
             *) echo "ERROR: recreate-service supports grafana|clickhouse|vector|openbao|prometheus|etcd (apisix is systemd-foreground; use gw-restart)" >&2; usage; exit 2 ;;
         esac
-        compose up -d --force-recreate "$service"
+        # --no-deps is mandatory (same reason as gateway-compose-up.sh):
+        # without it podman-compose reconciles/recreates dependents (apisix
+        # drain = 300s) and can tear the project pod down.
+        compose up -d --no-deps --force-recreate "$service"
         ;;
     reload-plugins)
         # Apply changed custom Lua plugins to a running APISIX without a

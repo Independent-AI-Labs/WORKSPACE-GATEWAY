@@ -4,7 +4,7 @@ set -euo pipefail
 # tests/config/test_migrations.sh
 # Persistent validation of the golang-migrate schema-migration framework
 # (ClickHouse-KB-recommended). Asserts: directory layout, file naming,
-# compose `migrate` service, ansible orchestration, Makefile routing,
+# compose `migrate` service, apply orchestration, Makefile routing,
 # architecture/TELEMETRY-AND-SCHEMA.md references, and that the earlier hand-rolled framework
 # has been fully removed. Does NOT require a running ClickHouse.
 
@@ -16,7 +16,7 @@ SCRIPT_DIR="$(cd "$(dirname "$_SELF")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 MIGRATIONS_DIR="$REPO_ROOT/conf/sql/migrations"
 COMPOSE_FILE="$REPO_ROOT/res/docker/docker-compose.yml"
-ANSIBLE_FILE="$REPO_ROOT/res/ansible/dev.yml"
+APPLY_FILE="$REPO_ROOT/res/scripts/gateway-apply.sh"
 MAKEFILE="$REPO_ROOT/Makefile"
 ARCH_FILE="$REPO_ROOT/docs/architecture/TELEMETRY-AND-SCHEMA.md"
 
@@ -177,6 +177,79 @@ SERVICE_LOG_UP_RC=0
 assert_contains "000017 creates llm_gateway.service_log" "$SERVICE_LOG_UP" "$KW_CREATE_TABLE IF NOT EXISTS llm_gateway.service_log"
 assert_contains "000017 keeps a 13-month TTL" "$SERVICE_LOG_UP" "INTERVAL 13 MONTH"
 
+# 000018: explicit buffered-delivery flag (single-burst SSE classification).
+assert_eq "migration 000018_add_buffered_flag.up.sql exists" "true" \
+    "$(if [ -f "$MIGRATIONS_DIR/000018_add_buffered_flag.up.sql" ]; then printf 'true'; else printf 'false'; fi)"
+BUFFERED_UP_RC=0
+    BUFFERED_UP="$(cat "$MIGRATIONS_DIR/000018_add_buffered_flag.up.sql")" || BUFFERED_UP_RC=$?
+assert_contains "000018 adds buffered UInt8 to usage_log" "$BUFFERED_UP" "ADD COLUMN IF NOT EXISTS buffered UInt8 DEFAULT 0 AFTER duration_ms"
+assert_eq "migration 000018_add_buffered_flag.down.sql exists" "true" \
+    "$(if [ -f "$MIGRATIONS_DIR/000018_add_buffered_flag.down.sql" ]; then printf 'true'; else printf 'false'; fi)"
+BUFFERED_DOWN_RC=0
+    BUFFERED_DOWN="$(cat "$MIGRATIONS_DIR/000018_add_buffered_flag.down.sql")" || BUFFERED_DOWN_RC=$?
+assert_contains "000018 down drops buffered" "$BUFFERED_DOWN" "DROP COLUMN IF EXISTS buffered"
+
+# 000019: explicit request-purpose tag (moderation exclusion).
+assert_eq "migration 000019_add_request_purpose.up.sql exists" "true" \
+    "$(if [ -f "$MIGRATIONS_DIR/000019_add_request_purpose.up.sql" ]; then printf 'true'; else printf 'false'; fi)"
+PURPOSE_UP_RC=0
+    PURPOSE_UP="$(cat "$MIGRATIONS_DIR/000019_add_request_purpose.up.sql")" || PURPOSE_UP_RC=$?
+assert_contains "000019 adds purpose to request_log" "$PURPOSE_UP" "ADD COLUMN IF NOT EXISTS purpose LowCardinality(String) DEFAULT '' AFTER client_type"
+assert_contains "000019 adds purpose to usage_log" "$PURPOSE_UP" "ADD COLUMN IF NOT EXISTS purpose LowCardinality(String) DEFAULT '' AFTER buffered"
+assert_eq "migration 000019_add_request_purpose.down.sql exists" "true" \
+    "$(if [ -f "$MIGRATIONS_DIR/000019_add_request_purpose.down.sql" ]; then printf 'true'; else printf 'false'; fi)"
+PURPOSE_DOWN_RC=0
+    PURPOSE_DOWN="$(cat "$MIGRATIONS_DIR/000019_add_request_purpose.down.sql")" || PURPOSE_DOWN_RC=$?
+assert_contains "000019 down drops purpose" "$PURPOSE_DOWN" "DROP COLUMN IF EXISTS purpose"
+
+# 000020/000021: retention-anchored score v2 (AUDIT-SCORING-2026-11-29).
+assert_eq "migration 000020_create_session_model_facts.up.sql exists" "true" \
+    "$(if [ -f "$MIGRATIONS_DIR/000020_create_session_model_facts.up.sql" ]; then printf 'true'; else printf 'false'; fi)"
+FACTS_UP_RC=0
+    FACTS_UP="$(cat "$MIGRATIONS_DIR/000020_create_session_model_facts.up.sql")" || FACTS_UP_RC=$?
+assert_contains "000020 creates session_model_facts" "$FACTS_UP" "TABLE IF NOT EXISTS llm_gateway.session_model_facts"
+assert_contains "000020 facts carry the retention label" "$FACTS_UP" "returned"
+assert_contains "000020 facts carry censoring + switch hazard inputs" "$FACTS_UP" "censored"
+assert_eq "migration 000020_create_session_model_facts.down.sql exists" "true" \
+    "$(if [ -f "$MIGRATIONS_DIR/000020_create_session_model_facts.down.sql" ]; then printf 'true'; else printf 'false'; fi)"
+assert_eq "migration 000021_create_scoring_model_weights.up.sql exists" "true" \
+    "$(if [ -f "$MIGRATIONS_DIR/000021_create_scoring_model_weights.up.sql" ]; then printf 'true'; else printf 'false'; fi)"
+WEIGHTS_UP_RC=0
+    WEIGHTS_UP="$(cat "$MIGRATIONS_DIR/000021_create_scoring_model_weights.up.sql")" || WEIGHTS_UP_RC=$?
+assert_contains "000021 creates scoring_model_weights" "$WEIGHTS_UP" "TABLE IF NOT EXISTS llm_gateway.scoring_model_weights"
+assert_contains "000021 weights carry holdout metrics" "$WEIGHTS_UP" "val_auc"
+assert_eq "migration 000021_create_scoring_model_weights.down.sql exists" "true" \
+    "$(if [ -f "$MIGRATIONS_DIR/000021_create_scoring_model_weights.down.sql" ]; then printf 'true'; else printf 'false'; fi)"
+INIT_SQL_RC=0
+    INIT_SQL="$(cat "$REPO_ROOT/conf/sql/clickhouse-init.sql")" || INIT_SQL_RC=$?
+assert_contains "init.sql carries session_model_facts DDL" "$INIT_SQL" "TABLE IF NOT EXISTS llm_gateway.session_model_facts"
+assert_contains "init.sql carries scoring_model_weights DDL" "$INIT_SQL" "TABLE IF NOT EXISTS llm_gateway.scoring_model_weights"
+assert_eq "migration 000022_weights_eb_prior.up.sql exists" "true" \
+    "$(if [ -f "$MIGRATIONS_DIR/000022_weights_eb_prior.up.sql" ]; then printf 'true'; else printf 'false'; fi)"
+PRIOR_UP_RC=0
+    PRIOR_UP="$(cat "$MIGRATIONS_DIR/000022_weights_eb_prior.up.sql")" || PRIOR_UP_RC=$?
+assert_contains "000022 stores the MoM rejection prior with the weights" "$PRIOR_UP" "ADD COLUMN IF NOT EXISTS mu_rej Float64"
+assert_contains "000022 stores the MoM switch prior with the weights" "$PRIOR_UP" "ADD COLUMN IF NOT EXISTS mu_sw Float64"
+assert_eq "migration 000022_weights_eb_prior.down.sql exists" "true" \
+    "$(if [ -f "$MIGRATIONS_DIR/000022_weights_eb_prior.down.sql" ]; then printf 'true'; else printf 'false'; fi)"
+assert_contains "init.sql weights DDL carries the stored prior" "$INIT_SQL" "mu_rej       Float64"
+
+# 000023/000024: provider content-filter refusal signal (AUDIT-SCORING 2026-11-30).
+assert_eq "migration 000023_usage_provider_refused.up.sql exists" "true" \
+    "$(if [ -f "$MIGRATIONS_DIR/000023_usage_provider_refused.up.sql" ]; then printf 'true'; else printf 'false'; fi)"
+REFUSED_UP="$(cat "$MIGRATIONS_DIR/000023_usage_provider_refused.up.sql")"
+assert_contains "000023 adds usage_log.provider_refused" "$REFUSED_UP" "ADD COLUMN IF NOT EXISTS provider_refused UInt8 DEFAULT 0"
+assert_eq "migration 000023_usage_provider_refused.down.sql exists" "true" \
+    "$(if [ -f "$MIGRATIONS_DIR/000023_usage_provider_refused.down.sql" ]; then printf 'true'; else printf 'false'; fi)"
+assert_eq "migration 000024_facts_refused.up.sql exists" "true" \
+    "$(if [ -f "$MIGRATIONS_DIR/000024_facts_refused.up.sql" ]; then printf 'true'; else printf 'false'; fi)"
+FACTS_REFUSED_UP="$(cat "$MIGRATIONS_DIR/000024_facts_refused.up.sql")"
+assert_contains "000024 adds session_model_facts.refused" "$FACTS_REFUSED_UP" "ADD COLUMN IF NOT EXISTS refused UInt8 DEFAULT 0"
+assert_eq "migration 000024_facts_refused.down.sql exists" "true" \
+    "$(if [ -f "$MIGRATIONS_DIR/000024_facts_refused.down.sql" ]; then printf 'true'; else printf 'false'; fi)"
+assert_contains "init.sql usage_log carries provider_refused" "$INIT_SQL" "provider_refused          UInt8 DEFAULT 0"
+assert_contains "init.sql facts carry refused" "$INIT_SQL" "refused         UInt8 DEFAULT 0"
+
 # ── (D) compose `migrate` service integration ───────────────────────────
 compose_body_rc=0
     compose_body="$(cat "$COMPOSE_FILE")" || compose_body_rc=$?
@@ -193,17 +266,17 @@ assert_contains "migrate -database connects via compose DNS clickhouse:9000 (nat
 assert_not_contains "migrate -database does NOT use localhost" "$compose_body" "database=clickhouse://localhost"
 assert_contains "migrate service mounts conf/sql/migrations read-only" "$compose_body" "conf/sql/migrations:/migrations:ro"
 
-# ── (E) ansible orchestration integration ──────────────────────────────
-ansible_body_rc=0
-    ansible_body="$(cat "$ANSIBLE_FILE")" || ansible_body_rc=$?
-assert_contains "ansible runs golang-migrate via compose" "$ansible_body" "run --rm migrate up"
-assert_contains "ansible migration task tagged [start]" "$ansible_body" "tags: [start"
+# ── (E) post-start apply orchestration (gateway-apply.sh) ─────────────
+apply_body_rc=0
+    apply_body="$(cat "$APPLY_FILE")" || apply_body_rc=$?
+assert_contains "apply runs golang-migrate via compose" "$apply_body" "run --rm --no-deps migrate up"
+assert_contains "apply start action runs clickhouse_setup" "$apply_body" "    clickhouse_setup"
 
 # line-order check: init.sql task MUST precede migration task
-init_line=$(grep -n "Run ClickHouse init SQL" "$ANSIBLE_FILE" | sed -n '1p' | cut -d: -f1)
-migrate_line=$(grep -n "run --rm migrate up" "$ANSIBLE_FILE" | sed -n '1p' | cut -d: -f1)
+init_line=$(grep -n "ClickHouse init SQL" "$APPLY_FILE" | sed -n '1p' | cut -d: -f1)
+migrate_line=$(grep -n "run --rm --no-deps migrate up" "$APPLY_FILE" | sed -n '1p' | cut -d: -f1)
 if [ -n "$init_line" ] && [ -n "$migrate_line" ]; then
-    assert_eq "ansible: migrations run AFTER init.sql" "true" \
+    assert_eq "apply: migrations run AFTER init.sql" "true" \
         "$(if [ "$migrate_line" -gt "$init_line" ]; then printf 'true'; else printf 'false'; fi)"
 else
     echo "[FAIL] could not locate init.sql or migrate task lines for ordering check"

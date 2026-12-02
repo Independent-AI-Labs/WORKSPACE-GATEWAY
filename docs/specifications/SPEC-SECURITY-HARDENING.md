@@ -130,6 +130,13 @@ one schema lineage, no forked fresh-install path.
   `archive` at `/var/lib/clickhouse/arch_store/` (inside the existing data
   volume  -  same physical disk by design; ws-backup is backup-only, C-1) and
   policy `tiered` with volumes `hot` (default disk) and `archive`.
+- **Secrets at rest (AUDIT-PROVISIONING-2026-11-29):** bulk telemetry lives
+  on the unencrypted ws-fast NVMe (podman graphroot), but OpenBao's file
+  backend does NOT self-encrypt stored data and etcd stores route/key
+  material in the clear. Both secrets stores are therefore bind-mounted from
+  the LUKS-encrypted root (`~/.local/share/gateway-secrets/{openbao,etcd}`,
+  mode 0700), never from ws-fast named volumes. Encryption at rest for
+  secrets is provided by the disk boundary, not by the services themselves.
 
 ## 6. Vector
 
@@ -216,7 +223,7 @@ healthchecks (ping/health endpoints  -  unauthenticated by design).
 
 ## 12. Backups
 
-`res/ansible/templates/gateway-ch-backup.{service,timer}.j2`: nightly
+`res/systemd/templates/gateway-ch-backup.{service,timer}.j2`: nightly
 `podman exec clickhouse clickhouse-client --password ... BACKUP DATABASE llm_gateway TO File('/backups/<date>')`,
 then `podman cp` straight out of the container to the destination named by the
 required `GW_BACKUP_DIR` setting. The job resolves that one destination, proves
@@ -252,7 +259,7 @@ allowlist) and the verification matrix executed from this host (V7).
 | `conf/grafana/provisioning/datasources/datasources.yml` | grafana_ro + secureJsonData |
 | `conf/grafana/dashboards/gateway-ops-health.json` | storage growth panel + alert |
 | `res/scripts/*.sh`, `Makefile` | ops auth, `ch-provision`, `etcd-auth-init` |
-| `res/ansible/templates/gateway-ch-backup.*.j2` | new  -  nightly backup |
+| `res/systemd/templates/gateway-ch-backup.*.j2` | new  -  nightly backup |
 | `res/scripts/gateway-backup-status.sh` | new  -  read-only backup/retention report (`make gw-backup-status`) |
 | `.env.example` | full variable inventory, example values |
 | `tests/docker-compose.test.yml`, `tests/**` | fixture + client updates, new V1-V8 |

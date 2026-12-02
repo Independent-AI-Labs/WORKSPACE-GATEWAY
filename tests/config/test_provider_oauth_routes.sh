@@ -69,6 +69,8 @@ ANT_LIMIT_KEY=$(echo "$ANT_ROUTE" | jq -r '.plugins["limit-count"].key')
 assert_eq "relay-anthropic: limit-count key is http_x_key_hash" "http_x_key_hash" "$ANT_LIMIT_KEY"
 ANT_HAS_SSE=$(echo "$ANT_ROUTE" | jq '.plugins | has("sse-usage")')
 assert_eq "relay-anthropic: sse-usage plugin present" "true" "$ANT_HAS_SSE"
+ANT_THINKING=$(echo "$ANT_ROUTE" | jq -r '.plugins["thinking-display"].display // "absent"')
+assert_eq "relay-anthropic: thinking-display restores summaries" "summarized" "$ANT_THINKING"
 
 # --- relay-anthropic-coding-plan (bare passthrough twin, NO auth plugin) ---
 ANTCP_ROUTE=$(echo "$JSON_DATA" | jq -c '[.routes[] | select(.id == "relay-anthropic-coding-plan")][0]')
@@ -86,6 +88,8 @@ ANTCP_ENCODING=$(echo "$ANTCP_ROUTE" | jq -r '.plugins["proxy-rewrite"].headers.
 assert_eq "relay-anthropic-coding-plan: forces identity encoding" "identity" "$ANTCP_ENCODING"
 ANTCP_HAS_SSE=$(echo "$ANTCP_ROUTE" | jq '.plugins | has("sse-usage")')
 assert_eq "relay-anthropic-coding-plan: sse-usage plugin present" "true" "$ANTCP_HAS_SSE"
+ANTCP_THINKING=$(echo "$ANTCP_ROUTE" | jq -r '.plugins["thinking-display"].display // "absent"')
+assert_eq "relay-anthropic-coding-plan: NO thinking-display (subscription upstream buffers summarized responses)" "absent" "$ANTCP_THINKING"
 
 # --- anthropic provider YAMLs follow the naming contract ---
 ANT_YAML=$(yaml_to_json "$REPO_ROOT/conf/providers/workspace-gw-anthropic-api-key.yaml")

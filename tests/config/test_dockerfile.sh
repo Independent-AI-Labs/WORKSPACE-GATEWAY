@@ -40,7 +40,7 @@ assert_eq "Base image is apache/apisix:3.18.0-debian" "1" "$HAS_BASE_IMAGE"
 
 HAS_CUSTOM_PLUGINS_RC=0
 HAS_CUSTOM_PLUGINS=$(grep -c 'plugins/custom/' "$DOCKERFILE" ) || { HAS_CUSTOM_PLUGINS_RC=$?; HAS_CUSTOM_PLUGINS="0"; }
-assert_eq "Copies plugins/custom/ (generic OAuth plugin set)" "23" "$HAS_CUSTOM_PLUGINS"
+assert_eq "Copies plugins/custom/ (generic OAuth plugin set)" "25" "$HAS_CUSTOM_PLUGINS"
 
 HAS_MODEL_REGISTRY_RC=0
 HAS_MODEL_REGISTRY=$(grep -c 'model_registry.lua' "$DOCKERFILE" ) || { HAS_MODEL_REGISTRY_RC=$?; HAS_MODEL_REGISTRY="0"; }
@@ -109,6 +109,11 @@ assert_eq "Copies cost_calc.lua" "1" "$HAS_COST_CALC"
 HAS_REDACT_RC=0
 HAS_REDACT=$(grep -c 'redact\.lua' "$DOCKERFILE" ) || { HAS_REDACT_RC=$?; HAS_REDACT="0"; }
 assert_eq "Copies redact.lua" "1" "$HAS_REDACT"
+
+HAS_THINKING=$(grep -c 'thinking-display\.lua' "$DOCKERFILE" ) || HAS_THINKING="0"
+assert_eq "Copies thinking-display.lua" "1" "$HAS_THINKING"
+HAS_THINKING_LIB=$(grep -c 'thinking_display_lib\.lua' "$DOCKERFILE" ) || HAS_THINKING_LIB="0"
+assert_eq "Copies thinking_display_lib.lua" "1" "$HAS_THINKING_LIB"
 
 NO_GATEWAY_AUTH_RC=0
 NO_GATEWAY_AUTH=$(grep -c 'gateway-auth.lua' "$DOCKERFILE" ) || { NO_GATEWAY_AUTH_RC=$?; NO_GATEWAY_AUTH="0"; }

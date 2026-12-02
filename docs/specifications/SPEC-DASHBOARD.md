@@ -246,16 +246,25 @@ the persisted per-category cost split (`cost_input_uncached` / `cost_cached` /
 they show the real input/output/cache price of the model. `minTileArea: 1200` merges models below that pixel area into one overflow tile
 (`otherLabel: "Other models"`) so no model collapses to an unreadable sliver;
 `maxTileArea: 60000` caps a dominant model and redistributes the freed area.
-The tile face is built in, not templated: percent share (largest, thin `300`),
-name, then token volume. A hidden probe copy of the three lines is measured in
-a `useLayoutEffect` after the tiles are laid out, and `lineFit` drops lines that
-do not fit - percent if the height cannot hold all three, name if it cannot
-hold name+value, name again if it is wider than the tile (value always shows).
+The tile face is built in, not templated: a pure-white provider logo (scaled to
+the tile, never brand colors), percent share (largest, thin `300`), the readable
+human name, then token volume. The label uses the `human` column (same mapping as
+the p51 tier list, e.g. `DeepSeek V4.1 Flash`); `textField` stays `model` so the
+raw id is still available to the tooltip, and `prov` keys the logo. White logos
+are committed under `img/providers/` and embedded as base64 data-URIs by
+`build.sh` (`GwTreemapIcons`). The name wraps to at most two lines (ellipsis
+beyond) instead of being hidden when wide. A hidden probe copy of the lines
+(logo + percent + wrapped name + value) is measured in a `useLayoutEffect` after
+the tiles are laid out, and `lineFit` drops lines that do not fit in order
+logo -> percent -> name (logo if the height cannot hold the full face, percent if
+it cannot hold percent+name+value, name if it cannot hold name+value or a single
+unbreakable token exceeds the width); value always shows.
 Font size is auto (`autoFontSize: true`, `minFontSize: 8` / `maxFontSize: 22`):
 the panel interpolates across the actual tiles on `cbrt(area)` (a cube-root /
 volume-like scale) so a 4x-area tile is ~1.59x larger and the top tiles do not
-flatten to the same size; the percent line is `1.5x` and the value `0.9x` the
-base, with scaled spacing (`0.28x` base) between the percent and name lines. Tile fill ramps from the neutral brand grey `#50514f` on the smallest tile
+flatten to the same size; the percent line is `1.5x`, the name `0.85x` and the
+value `0.75x` the base, with scaled spacing (`0.28x` base) between the percent and
+name lines and `0.4x` base between the name and token count. Tile fill ramps from the neutral brand grey `#50514f` on the smallest tile
 to `#247ba0` on the largest so size reads as saturation.
 `tokens` renders with unit `short`; `cost` is a byName override to
 `currencyUSD` / decimals 2; the price card columns `rate_input`, `rate_cached`

@@ -66,6 +66,9 @@ assert_eq "deployment.etcd.host contains http://etcd:2379" "true" "$HAS_ETCD"
 PLUGINS_REDACT=$(echo "$JSON_DATA" | jq '[.plugins[] | select(. == "redact")] | length')
 assert_eq "redact in plugins list" "1" "$PLUGINS_REDACT"
 
+PLUGINS_THINKING=$(echo "$JSON_DATA" | jq '[.plugins[] | select(. == "thinking-display")] | length')
+assert_eq "thinking-display in plugins list" "1" "$PLUGINS_THINKING"
+
 PLUGINS_KEY_RESOLVER=$(echo "$JSON_DATA" | jq '[.plugins[] | select(. == "key-resolver")] | length')
 assert_eq "key-resolver in plugins list" "1" "$PLUGINS_KEY_RESOLVER"
 

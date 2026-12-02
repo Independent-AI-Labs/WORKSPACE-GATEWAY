@@ -239,8 +239,11 @@
 
     function buildContext(node, innerW, innerH, fontSize, fill, total) {
         var percent = total > 0 ? (node.value / total) * 100 : 0;
+        var human = node.fields && node.fields.human != null && node.fields.human !== ""
+            ? node.fields.human
+            : node.label;
         return {
-            label: node.label == null ? "" : node.label,
+            label: human == null ? "" : human,
             value: node.valueText != null ? node.valueText : String(node.value),
             valueRaw: node.value,
             percent: percent.toFixed(1),

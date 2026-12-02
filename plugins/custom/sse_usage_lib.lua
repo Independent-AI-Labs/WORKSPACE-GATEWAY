@@ -118,6 +118,18 @@ local function event_has_content(obj)
         if type(rc) == "string" and rc ~= "" then return true end
     end
     local et = type(obj.type) == "string" and obj.type or ""
+    --Anthropic opens every generated block (thinking, text, tool_use) with
+    --content_block_start before any delta. With thinking.display "omitted"
+    --the thinking deltas are empty strings, so the block open is the only
+    --early signal that generation started; counting it keeps ttft_content_ms
+    --at the first generated token under both display modes instead of
+    --collapsing the decode window to the answer tail.
+    if et == "content_block_start" then
+        local cb = obj.content_block
+        if type(cb) == "table" and type(cb.type) == "string" and cb.type ~= "" then
+            return true
+        end
+    end
     if et:sub(-6) == ".delta" or et == "content_block_delta" then
         local d = obj.delta
         if type(d) == "string" and d ~= "" then return true end
@@ -139,12 +151,41 @@ local function event_has_content(obj)
     return false
 end
 
+--True when the event is a provider content-filter refusal: Anthropic
+--stop_reason "refusal" (top-level or message_delta.delta), OpenAI
+--finish_reason "content_filter" / non-null message.refusal, or an error
+--event whose type names content_filter. Distinct from a transport abort.
+function M.event_is_refusal(obj)
+    if type(obj) ~= "table" then return false end
+    local sr = obj.stop_reason
+    if type(sr) ~= "string" and type(obj.delta) == "table" then sr = obj.delta.stop_reason end
+    if sr == "refusal" then return true end
+    if obj.finish_reason == "content_filter" then return true end
+    if type(obj.choices) == "table" then
+        for _, ch in ipairs(obj.choices) do
+            if type(ch) == "table" then
+                if ch.finish_reason == "content_filter" then return true end
+                if type(ch.message) == "table" and type(ch.message.refusal) == "string"
+                    and ch.message.refusal ~= "" then return true end
+            end
+        end
+    end
+    if type(obj.message) == "table" and type(obj.message.refusal) == "string"
+        and obj.message.refusal ~= "" then return true end
+    if type(obj.error) == "table" then
+        local et = obj.error.type
+        if type(et) == "string" and et:find("content_filter", 1, true) then return true end
+    end
+    return false
+end
+
 function M.scan_sse_for_usage(text)
     local cjson = require("cjson.safe")
     local done = false
     local usage, model
     local cost = 0
     local has_content = false
+    local refused = false
     for line in text:gmatch("[^\r\n]+") do
         local payload = line:match("^data:%s*(.+)$")
         if payload then
@@ -153,6 +194,7 @@ function M.scan_sse_for_usage(text)
             else
                 local obj = cjson.decode(payload)
                 if obj and type(obj) == "table" then
+                    if not refused and M.event_is_refusal(obj) then refused = true end
                     if not has_content and event_has_content(obj) then
                         has_content = true
                     end
@@ -192,25 +234,54 @@ function M.scan_sse_for_usage(text)
             end
         end
     end
-    return usage, model, done, cost, has_content
+    return usage, model, done, cost, has_content, refused
 end
 
 function M.parse_json_usage(body)
     local cjson = require("cjson.safe")
     local obj = cjson.decode(body)
-    if not obj or type(obj) ~= "table" then return nil, nil, 0 end
+    if not obj or type(obj) ~= "table" then return nil, nil, 0, false end
+    local refused = M.event_is_refusal(obj)
     if obj.usage and type(obj.usage) == "table" then
         local cost = 0
         local ec = tonumber(obj.usage.estimated_cost)
         if ec and ec > 0 then cost = ec end
         local oc = tonumber(obj.cost)
         if oc and oc > 0 then cost = oc end
-        return normalize_usage(obj.usage), obj.model, cost
+        return normalize_usage(obj.usage), obj.model, cost, refused
     end
     if type(obj.response) == "table" and type(obj.response.usage) == "table" then
-        return normalize_usage(obj.response.usage), obj.response.model, tonumber(obj.cost) or 0
+        return normalize_usage(obj.response.usage), obj.response.model, tonumber(obj.cost) or 0, refused
     end
-    return nil, nil, 0
+    return nil, nil, 0, refused
+end
+
+--Single-burst (buffered) delivery classification. Some upstreams accept
+--stream=true but deliver the whole response at once at the end, so no
+--incremental timing exists on the wire. Two explicit delivery shapes mark
+--a row buffered (both measured, never inferred from token counts):
+--  whole-body burst: every non-empty chunk arrived within BURST_WINDOW_MS
+--  tail burst:       the first content token arrived within BURST_WINDOW_MS
+--                    of EOF, so nothing streamed after it
+--Rows with no content at all (cancel before first token) are not classified.
+--JSON responses are already non-stream via is_stream=0.
+M.BURST_WINDOW_MS = 100
+
+function M.is_buffered_delivery(is_stream, first_byte_ms, last_chunk_ms, content_ms, duration_ms)
+    if not is_stream then return false end
+    first_byte_ms = tonumber(first_byte_ms) or 0
+    last_chunk_ms = tonumber(last_chunk_ms) or 0
+    content_ms = tonumber(content_ms) or 0
+    duration_ms = tonumber(duration_ms) or 0
+    if content_ms <= 0 then return false end
+    if first_byte_ms > 0 and last_chunk_ms >= first_byte_ms
+        and last_chunk_ms - first_byte_ms < M.BURST_WINDOW_MS then
+        return true
+    end
+    if duration_ms >= content_ms and duration_ms - content_ms < M.BURST_WINDOW_MS then
+        return true
+    end
+    return false
 end
 
 --Token counts come exclusively from upstream-reported usage fields. When the

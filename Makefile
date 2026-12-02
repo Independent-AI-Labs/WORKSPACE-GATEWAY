@@ -4,7 +4,8 @@
 # Dev lifecycle: compose ops run directly from Makefile (INCIDENT-2026-07-07:
 #   nesting podman-compose build/up inside ansible.builtin.command swallowed
 #   all stdout, making builds + health-probe loops look like an indefinite
-#   freeze). Ansible handles health checks, init SQL, and model sync only.
+#   freeze). res/scripts/gateway-apply.sh handles health checks, init SQL and
+#   model sync; res/scripts/gateway-systemd.sh handles systemd units.
 # Pattern follows WORKSPACE-PORTAL (INCIDENT-2026-05-08).
 
 SHELL := /bin/bash
@@ -24,13 +25,11 @@ COMPOSE_CMD := $(VENV_BIN)/podman-compose -f $(COMPOSE_FILE)
 # Fail fast: cap podman-compose's internal HTTP timeout at 10s (default 60s
 # causes indefinite hangs when containers fail to start - see podman #10922).
 export COMPOSE_HTTP_TIMEOUT := 10
-# User-configurable (env or CLI override); CI's boot bin is the single source when unset
-ANSIBLE_PLAYBOOK ?= $(CI_DIR)/.boot-linux/bin/ansible-playbook
 # Containment: uv-managed interpreters live inside CI's boot dir, never in
 # $HOME/.local/share/uv/python (no unsanctioned HOME/system resources)
 export UV_PYTHON_INSTALL_DIR := $(CI_DIR)/.boot-linux/python
-ANSIBLE_DEV := $(ANSIBLE_PLAYBOOK) $(REPO_ROOT)/res/ansible/dev.yml
-ANSIBLE_COMPOSE := $(ANSIBLE_PLAYBOOK) $(REPO_ROOT)/res/ansible/compose.yml
+GW_APPLY := $(SCRIPT_BASH) $(REPO_ROOT)/res/scripts/gateway-apply.sh
+GW_SYSTEMD := $(SCRIPT_BASH) $(REPO_ROOT)/res/scripts/gateway-systemd.sh
 # Recipes that talk to the live stack need the project secrets in scope.
 LOAD_ENV := if [ -f .env ]; then set -a; source .env; set +a; fi;
 
@@ -70,7 +69,6 @@ preflight: ## Verify environment
 	test -d "$(CI_DIR)" || { echo "ERROR: CI directory not found at $(CI_DIR)" >&2; exit 1; }
 	test -f "$(CI_DIR)/scripts/reinstall-hooks" || { echo "ERROR: reinstall-hooks missing" >&2; exit 1; }
 	command -v podman 1>&2 || { echo "ERROR: podman not on PATH" >&2; exit 1; }
-	test -x "$(ANSIBLE_PLAYBOOK)" || { echo "ERROR: ansible-playbook not found at $(ANSIBLE_PLAYBOOK)" >&2; echo "Provision (operator, elevated): sudo make -C $(CI_DIR) install-ansible, or set ANSIBLE_PLAYBOOK=/path/to/ansible-playbook" >&2; exit 1; }
 	test -f "$(VENV_BIN)/podman-compose" || { echo "ERROR: run 'make install' first" >&2; exit 1; }
 	echo "Preflight OK"
 
@@ -87,7 +85,6 @@ setup: bootstrap-podman ## Create .venv with podman-compose
 	echo "=== Setup complete ==="
 	_podman="$$(command -v podman)" || _podman="NOT FOUND"; echo "  podman: $$_podman"
 	echo "  podman-compose: $(VENV_BIN)/podman-compose"
-	echo "  ansible: $(ANSIBLE_PLAYBOOK)"
 
 install: setup install-hooks ## Full install: podman + .venv + hooks + images
 	$(MAKE) _compose-build
@@ -135,7 +132,7 @@ _compose-down:
 
 .PHONY: gw-build gw-start gw-stop gw-restart gw-update gw-verify gw-status gw-logs gw-shell \
         gw-restart-service gw-recreate-service gw-reload-plugins gw-restart-grafana gw-update-dictionaries gw-crunch-usefulness gw-backup gw-backup-status gw-install-timers gw-install-crunch-timer \
-        gw-sync-model-registry gw-recalc-costs gw-fix-model-attribution gw-check-model-attribution gw-backfill-ttft-reasoning gw-backfill-migrated-ttft \
+        gw-sync-model-registry gw-recalc-costs gw-sync-providers gw-verify-pricing gw-fix-model-attribution gw-check-model-attribution gw-backfill-ttft-reasoning gw-backfill-buffered gw-backfill-moderation-purpose gw-backfill-benchmark-purpose gw-backfill-utility-purpose gw-backfill-provider-refused gw-build-session-facts gw-fit-score-model gw-refit-score gw-recrunch-signals gw-backfill-migrated-ttft \
         gw-healthcheck gw-healthcheck-probe
 
 # Internal: apply desired runtime state (routes, ClickHouse schema, provider
@@ -143,17 +140,19 @@ _compose-down:
 # target below ends with it, so a config change only needs to run once.
 _gw-apply:
 	$(LOAD_ENV) \
-	$(ANSIBLE_DEV) --tags start
+	$(GW_APPLY) start
 	$(MAKE) -s gw-reload-plugins
 
 gw-update-dictionaries: ## Refresh vendored profanity/VADER dictionaries from upstream
 	$(SCRIPT_BASH) res/scripts/update-dictionaries.sh
 
 gw-sync-model-registry: ## Sync model-registry.yaml + provider local flags into ClickHouse model_registry
+	$(LOAD_ENV) \
 	$(SCRIPT_BASH) res/scripts/sync-model-registry.sh
 
-gw-crunch-usefulness: ## Run the rejection-language cruncher now (DAYS=N window, REBUILD=1 for clean recompute)
-	$(SCRIPT_BASH) res/scripts/crunch-usefulness.sh $(if $(DAYS),--days $(DAYS)) $(if $(REBUILD),--rebuild)
+gw-crunch-usefulness: ## Run the rejection-language cruncher now (DAYS=N window, REBUILD=1 for clean recompute, SINCE='ts' to resume)
+	$(LOAD_ENV) \
+	$(SCRIPT_BASH) res/scripts/crunch-usefulness.sh $(if $(DAYS),--days $(DAYS)) $(if $(REBUILD),--rebuild) $(if $(SINCE),--since '$(SINCE)')
 
 gw-backup: ## Run the ClickHouse nightly backup now (destination/retention from GW_BACKUP_DIR/GW_BACKUP_KEEP in .env)
 	$(LOAD_ENV) \
@@ -164,35 +163,76 @@ gw-backup-status: ## Show the ClickHouse backup destination, filesystem, retenti
 	$(SCRIPT_BASH) res/scripts/gateway-backup-status.sh
 
 gw-fix-model-attribution: ## Repair model identity across request_log/usage_log/billing_ledger (idempotent; dry-run unless APPLY=1)
+	$(LOAD_ENV) \
 	$(SCRIPT_BASH) res/scripts/fix-model-attribution.sh $(if $(APPLY),--apply)
 
 gw-check-model-attribution: ## Read-only guard: fail if telemetry model attribution has drifted
+	$(LOAD_ENV) \
 	$(SCRIPT_BASH) res/scripts/fix-model-attribution.sh --check
 
 gw-backfill-ttft-reasoning: ## Repair Anthropic thinking-stream ttft_content_ms in usage_log (idempotent; dry-run unless APPLY=1)
 	$(LOAD_ENV) \
 	$(SCRIPT_BASH) res/scripts/backfill-ttft-reasoning.sh $(if $(APPLY),--apply)
 
+gw-backfill-buffered: ## Classify historical single-burst SSE rows in usage_log (idempotent; dry-run unless APPLY=1)
+	$(LOAD_ENV) \
+	$(SCRIPT_BASH) res/scripts/backfill/buffered.sh $(if $(APPLY),--apply)
+
+gw-backfill-moderation-purpose: ## Tag historical moderation/classification rows purpose=moderation (idempotent; dry-run unless APPLY=1)
+	$(LOAD_ENV) \
+	$(SCRIPT_BASH) res/scripts/backfill/moderation-purpose.sh $(if $(APPLY),--apply)
+
+gw-backfill-benchmark-purpose: ## Tag historical benchmark/classifier rows purpose=benchmark + drop their signals (idempotent; dry-run unless APPLY=1)
+	$(LOAD_ENV) \
+	$(SCRIPT_BASH) res/scripts/backfill/benchmark-purpose.sh $(if $(APPLY),--apply)
+
+gw-backfill-utility-purpose: ## Tag historical title-generator rows purpose=utility + drop their signals (idempotent; dry-run unless APPLY=1)
+	$(LOAD_ENV) \
+	$(SCRIPT_BASH) res/scripts/backfill/utility-purpose.sh $(if $(APPLY),--apply)
+
+gw-backfill-provider-refused: ## Mark historical opencode content-filter refusals in usage_log (idempotent; dry-run unless APPLY=1)
+	$(LOAD_ENV) \
+	$(SCRIPT_BASH) res/scripts/backfill/provider-refused.sh $(if $(APPLY),--apply)
+
+gw-build-session-facts: ## Rebuild session_model_facts for the retention-anchored score (shadow + atomic swap, idempotent)
+	$(LOAD_ENV) \
+	$(SCRIPT_BASH) res/scripts/build-session-facts.sh
+
+gw-fit-score-model: ## RETIRED retention fit (kept for audit trail; headline quality risk is computed in SQL, not from these weights)
+	$(LOAD_ENV) \
+	$(SCRIPT_BASH) res/scripts/fit-score-model.sh
+
+gw-refit-score: ## Refresh score data: converge purpose tags + rebuild session facts (weekly timer runs the same wrapper)
+	$(LOAD_ENV) \
+	$(SCRIPT_BASH) res/scripts/refit-score.sh
+
+gw-recrunch-signals: ## Recompute request_signals over the full retained range in place (no DROP), then rebuild facts; idempotent, run after matcher changes
+	$(LOAD_ENV) \
+	$(SCRIPT_BASH) res/scripts/crunch-usefulness.sh --days 400 && \
+	$(SCRIPT_BASH) res/scripts/build-session-facts.sh
+
 gw-backfill-migrated-ttft: ## Repair ttft_content_ms for opencode-migrated rows from opencode.db parts (idempotent; dry-run unless APPLY=1)
 	$(LOAD_ENV) \
 	$(SCRIPT_BASH) res/scripts/backfill-migrated-ttft.sh $(if $(APPLY),--apply)
 
-gw-recalc-costs: ## Recalculate historical cost (dry-run unless APPLY=1; LIMIT=N default 100, DAYS=N, SOURCE=list)
+gw-recalc-costs: ## Recalculate historical cost (dry-run unless APPLY=1; LIMIT=N default 100, DAYS=N, SOURCE=list, MODEL=a,b)
+	$(LOAD_ENV) \
 	$(SCRIPT_BASH) res/scripts/recalc-costs.sh \
 		$(if $(APPLY),--apply) $(if $(LIMIT),--limit $(LIMIT)) \
 		$(if $(DAYS),--days $(DAYS)) $(if $(SOURCE),--source $(SOURCE)) \
+		$(if $(MODEL),--model $(MODEL)) \
 		$(if $(ALL),--all --confirm-all)
 
-gw-install-timers: ## (Re)render + enable the gateway maintenance timers (cruncher, ClickHouse backup, model-attribution check, stack healthcheck)
-	$(ANSIBLE_COMPOSE) --tags timers
-	echo "=== Maintenance timers registered: gateway-usefulness-crunch.timer, gateway-ch-backup.timer, gateway-model-attribution-check.timer, gateway-compose-healthcheck.timer ==="
+gw-install-timers: ## (Re)render + enable the gateway maintenance timers (cruncher, ClickHouse backup, model-attribution check, stack healthcheck, provider-sync)
+	$(GW_SYSTEMD) timers
+	echo "=== Maintenance timers registered: gateway-usefulness-crunch.timer, gateway-ch-backup.timer, gateway-model-attribution-check.timer, gateway-compose-healthcheck.timer, gateway-provider-sync.timer ==="
 
 gw-install-crunch-timer: gw-install-timers ## Deprecated alias for gw-install-timers
 
 gw-build: _compose-build ## Build container images
 
 gw-start: ## Start the stack via systemd (installs the boot unit on first run), then apply routes/schema/catalog
-	$(ANSIBLE_COMPOSE) --tags deploy,start
+	$(GW_SYSTEMD) deploy && $(GW_SYSTEMD) start
 	$(MAKE) -s _gw-apply
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -201,26 +241,26 @@ gw-start: ## Start the stack via systemd (installs the boot unit on first run), 
 # the LLM data plane for EVERY agent on this network  -  stopping it kills the
 # underlying LLM service and takes all connected agents down with it.
 # Automation/agents must use `make gw-restart` (safe: stop + start + health).
-# Human operators must explicitly opt in: `make gw-stop -- --confirm`.
+# Human operators must explicitly opt in: `make gw-stop CONFIRM=1`.
 # ─────────────────────────────────────────────────────────────────────────────
 .PHONY: gw-stop
-gw-stop: ## DANGER: stops gateway with NO restart (kills LLM service for ALL agents). Requires `make gw-stop -- --confirm`
-	if [[ "$(MAKECMDGOALS)" == *"--confirm"* ]]; then \
-		$(ANSIBLE_COMPOSE) --tags stop; \
+gw-stop: ## DANGER: stops gateway with NO restart (kills LLM service for ALL agents). Requires `make gw-stop CONFIRM=1`
+	if [[ "$(CONFIRM)" == "1" ]]; then \
+		$(GW_SYSTEMD) stop; \
 	else \
 		echo "REFUSED: gw-stop halts the gateway for the ENTIRE network without restarting it."; \
-		echo "Pass --confirm to actually stop the service without restarting (make gw-stop -- --confirm),"; \
+		echo "Pass CONFIRM=1 to actually stop the service without restarting (make gw-stop CONFIRM=1),"; \
 		echo "or use the safe make gw-restart pathway!"; \
 		exit 1; \
 	fi
 
 gw-restart: ## Restart the stack via systemd (recreates all containers), then apply routes/schema/catalog
-	$(ANSIBLE_COMPOSE) --tags restart
+	$(GW_SYSTEMD) restart
 	$(MAKE) -s _gw-apply
 
 gw-update: ## Build images, redeploy changed services, then apply routes/schema/catalog
 	$(MAKE) gw-build
-	$(ANSIBLE_COMPOSE) --tags deploy,restart
+	$(GW_SYSTEMD) deploy && $(GW_SYSTEMD) restart
 	$(MAKE) -s _gw-apply
 
 gw-restart-service: ## Restart one existing service without recreating it
@@ -258,7 +298,7 @@ gw-restart-grafana: ## Restart Grafana, wait healthy, reload provisioning
 
 gw-verify: ## Health report: container/endpoint status + one request through the gateway
 	$(LOAD_ENV) \
-	$(ANSIBLE_DEV) --tags status,sanity
+	$(GW_APPLY) status && $(GW_APPLY) sanity
 
 gw-healthcheck: ## Probe the dev stack and recover if down (3 attempts / 5 min), then alert
 	$(SCRIPT_BASH) res/scripts/gateway-compose-healthcheck.sh
@@ -267,7 +307,7 @@ gw-healthcheck-probe: ## Probe the dev stack once, no recovery (exit 1 when down
 	$(SCRIPT_BASH) res/scripts/gateway-compose-healthcheck.sh --probe
 
 gw-status: ## Show gateway systemd + container status
-	$(ANSIBLE_COMPOSE) --tags status
+	$(GW_SYSTEMD) status
 
 gw-logs: ## Show the latest 200 gateway log lines (optional SVC=grafana)
 	$(SCRIPT_BASH) res/scripts/gateway-compose.sh logs $(SVC)
@@ -317,6 +357,14 @@ gw-security-matrix: ## Run the live lockdown verification matrix (tests/e2e/test
 
 sync-models: gw-reload-plugins ## Trigger provider model sync on the gateway
 	curl -sS -f --max-time 30 -X POST http://localhost:9080/gateway/providers/sync
+
+gw-sync-providers: ## Refresh provider pricing + guard unpriced traffic (forward-fill; exits 1 on drift)
+	$(LOAD_ENV) \
+	$(SCRIPT_BASH) res/scripts/sync-providers.sh
+
+gw-verify-pricing: ## Guard only: fail if recent priced-provider traffic resolved unknown
+	$(LOAD_ENV) \
+	$(SCRIPT_BASH) res/scripts/sync-providers.sh --verify-only
 
 .PHONY: setup-providers
 setup-providers: gw-reload-plugins ## Install ALL gateway providers into opencode config (auth skipped by default; REQUIRE_AUTH=1 to prompt)
@@ -370,9 +418,8 @@ type-check: ## Lua syntax check and TypeScript plugin contract check
 	$(SCRIPT_BASH) tests/lua/check_syntax.sh
 	$(MAKE) plugin-type-check
 
-plugin-type-check: ## Type-check the gateway-owned OpenCode plugin with Bun
-	test -x "$(BUN)" || { echo "ERROR: Bun not found at $(BUN); install the pinned workspace Bun runtime or set BUN=/path/to/bun" >&2; exit 1; }
-	$(BUN) --cwd "$(BUN_PLUGIN_DIR)" ./node_modules/typescript/bin/tsc --noEmit
+plugin-type-check: ## Type-check the gateway-owned OpenCode plugin (Bun, or node tsc when Bun is absent)
+	$(SCRIPT_BASH) res/scripts/ci/plugin-type-check.sh
 
 plugin-test: ## Run gateway-owned OpenCode plugin Bun tests
 	test -x "$(BUN)" || { echo "ERROR: Bun not found at $(BUN); install the pinned workspace Bun runtime or set BUN=/path/to/bun" >&2; exit 1; }
@@ -405,7 +452,7 @@ check-push: check ## Pre-push gate: check + E2E if API key available
 .PHONY: gw-undeploy gw-systemd-logs
 
 gw-undeploy: ## Disable + remove gateway compose systemd unit
-	$(ANSIBLE_COMPOSE) --tags undeploy
+	$(GW_SYSTEMD) undeploy
 
 gw-systemd-logs: ## Tail gateway systemd unit logs
 	journalctl --user -u gateway-compose -f
@@ -426,12 +473,12 @@ gw-prod-start: ## Start prod stack on :9081 (etcd, openbao, clickhouse, vector, 
 # prod LLM data plane with NO restart and kills dependent agents network-wide.
 # Use `make gw-prod-redeploy` (safe: stop + start + verify).
 .PHONY: gw-prod-stop
-gw-prod-stop: ## DANGER: stops prod gateway with NO restart (kills LLM service for dependents). Requires `make gw-prod-stop -- --confirm`
-	if [[ "$(MAKECMDGOALS)" == *"--confirm"* ]]; then \
+gw-prod-stop: ## DANGER: stops prod gateway with NO restart (kills LLM service for dependents). Requires `make gw-prod-stop CONFIRM=1`
+	if [[ "$(CONFIRM)" == "1" ]]; then \
 		$(SCRIPT_BASH) res/scripts/gateway-prod.sh stop; \
 	else \
 		echo "REFUSED: gw-prod-stop halts the prod gateway WITHOUT restarting it."; \
-		echo "Pass --confirm to actually stop the service without restarting (make gw-prod-stop -- --confirm),"; \
+		echo "Pass CONFIRM=1 to actually stop the service without restarting (make gw-prod-stop CONFIRM=1),"; \
 		echo "or use the safe make gw-prod-redeploy pathway!"; \
 		exit 1; \
 	fi

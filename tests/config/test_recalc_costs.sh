@@ -141,6 +141,22 @@ assert_contains "only candidate-row providers are consulted" "$BODY" 'CANDIDATE_
 assert_contains "catalog rates are emitted last (catalog wins)" "$BODY" 'cat "$RATES_DIRECT" "$RATES"'
 assert_contains "offline pricing snapshot is supported" "$BODY" "MODELS_DEV_PRICING_FILE"
 
+# ── (I) model-scoped repair + provenance forward-fill ───────────────────
+assert_contains "recalc supports --model scoping" "$BODY" '--model) MODELS="$2"'
+assert_contains "model scope reaches the candidate WHERE" "$BODY" 'AND model IN ($MODEL_SQL)'
+assert_contains "Makefile passes MODEL through" "$MK_BODY" '$(if $(MODEL),--model $(MODEL))'
+assert_contains "candidates carry pricing_source" "$(cat "$RECALC_SQL_DIR/candidates.sql")" "cost_reasoning, pricing_source"
+assert_contains "revalue rewrites pricing_source provenance" "$RECALC_SQL_BODY" 'pricing_source = {{ NEW_SOURCE }},'
+assert_contains "revalue gates on stale pricing_source" "$RECALC_SQL_BODY" 'OR pricing_source != {{ NEW_SOURCE }}'
+assert_contains "recalc.lua flags stale pricing_source" "$(cat "$LUA")" 'old_psource ~= price.source'
+assert_contains "forward-fill guard script exists" "true" \
+    "$(if [ -f "$REPO_ROOT/res/scripts/sync-providers.sh" ]; then printf 'true'; else printf 'false'; fi)"
+assert_contains "guard queries unpriced token-carrying rows" "$(cat "$REPO_ROOT/conf/sql/ops/verify-pricing/unpriced.sql")" "cost_source = 'unknown'"
+assert_contains "guard excludes free/local models" "$(cat "$REPO_ROOT/conf/sql/ops/verify-pricing/unpriced.sql")" "model NOT IN ('big-pickle', 'beam-free')"
+assert_contains "guard excludes local minicpm probes" "$(cat "$REPO_ROOT/conf/sql/ops/verify-pricing/unpriced.sql")" "model NOT LIKE 'minicpm%'"
+assert_eq "guard covers all providers (no anthropic/alibaba restriction)" "true" \
+    "$(if grep -q "provider_id LIKE" "$REPO_ROOT/conf/sql/ops/verify-pricing/unpriced.sql"; then printf 'false'; else printf 'true'; fi)"
+
 echo ""
 echo "test_recalc_costs.sh: $pass passed, $fail failed"
 if [ "$fail" -gt 0 ]; then

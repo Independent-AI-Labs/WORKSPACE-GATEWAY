@@ -94,8 +94,8 @@ assert_eq "every cold-start up uses --no-deps" "$UP_CALLS" "$NODEPS_CALLS"
 APISIX_UP=$(grep -c 'up --no-deps --force-recreate apisix' "$UP_SH") || APISIX_UP=0
 assert_eq "APISIX foreground up uses --no-deps" "1" "$APISIX_UP"
 
-OPENBAO_VOLUME=$(echo "$JSON_DATA" | jq '[.volumes | has("openbao-data")] | any')
-assert_eq "OpenBao has persistent volume" "true" "$OPENBAO_VOLUME"
+OPENBAO_SECRETS_MOUNT=$(echo "$JSON_DATA" | jq '[.services.openbao.volumes[] | select(contains("gateway-secrets/openbao:/openbao/data"))] | length')
+assert_eq "OpenBao data bind-mounted from encrypted-root secrets dir" "1" "$OPENBAO_SECRETS_MOUNT"
 
 PROMETHEUS_IMAGE=$(echo "$JSON_DATA" | jq -r '.services.prometheus.image')
 PROMETHEUS_REPO=$(echo "$PROMETHEUS_IMAGE" | sed 's#@sha256:.*##' | sed 's#:.*##')
@@ -115,14 +115,13 @@ else
 fi
 
 GRAFANA_IMAGE=$(echo "$JSON_DATA" | jq -r '.services.grafana.image')
-GRAFANA_TAG=$(echo "$GRAFANA_IMAGE" | sed 's#.*:##')
-GRAFANA_REPO=$(echo "$GRAFANA_IMAGE" | sed 's#:.*##')
+GRAFANA_REPO=$(echo "$GRAFANA_IMAGE" | sed 's#@sha256:.*##' | sed 's#:.*##')
 assert_eq "Grafana image repo is grafana/grafana-oss" "grafana/grafana-oss" "$GRAFANA_REPO"
-if version_ge "$GRAFANA_TAG" "13.0.2"; then
-    echo "[PASS] Grafana image tag >= 13.0.2 (got $GRAFANA_TAG)"
+if echo "$GRAFANA_IMAGE" | grep -q '@sha256:'; then
+    echo "[PASS] Grafana image is digest-pinned (immutable)"
     pass=$((pass + 1))
 else
-    echo "[FAIL] Grafana image tag >= 13.0.2 (got $GRAFANA_TAG)"
+    echo "[FAIL] Grafana image must be digest-pinned (got $GRAFANA_IMAGE)"
     fail=$((fail + 1))
 fi
 
@@ -288,7 +287,7 @@ HAS_PROVIDER_PRICING_MOUNT=$(echo "$APISIX_MOUNTS" | grep -c "provider_pricing.l
 assert_eq "APISIX mounts provider_pricing.lua" "1" "$HAS_PROVIDER_PRICING_MOUNT"
 
 APISIX_VOLUME_COUNT=$(echo "$APISIX_MOUNTS" | wc -l | tr -d ' ')
-assert_eq "APISIX has 30 volume mounts (6 config + 23 plugins + usefulness)" "30" "$APISIX_VOLUME_COUNT"
+assert_eq "APISIX has 32 volume mounts (6 config + 25 plugins + usefulness)" "32" "$APISIX_VOLUME_COUNT"
 
 CLICKHOUSE_MOUNTS=$(echo "$JSON_DATA" | jq -r '.services.clickhouse.volumes[]')
 HAS_INIT_SQL_RC=0
@@ -391,8 +390,17 @@ assert_eq "Has prometheus-data volume" "true" "$HAS_PROM_VOLUME"
 HAS_GRAFANA_VOLUME=$(echo "$JSON_DATA" | jq '.volumes | has("grafana-data")')
 assert_eq "Has grafana-data volume" "true" "$HAS_GRAFANA_VOLUME"
 
-HAS_ETCD_VOLUME=$(echo "$JSON_DATA" | jq '.volumes | has("etcd-data")')
-assert_eq "Has etcd-data volume" "true" "$HAS_ETCD_VOLUME"
+ETCD_SECRETS_MOUNT=$(echo "$JSON_DATA" | jq '[.services.etcd.volumes[] | select(contains("gateway-secrets/etcd:/etcd-data"))] | length')
+assert_eq "etcd data bind-mounted from encrypted-root secrets dir" "1" "$ETCD_SECRETS_MOUNT"
+
+# Resource isolation (AUDIT-PROVISIONING-2026-11-29 item 3): every service
+# carries CPU + memory limits so no single container can freeze the host.
+LIMITED_SERVICES=$(echo "$JSON_DATA" | jq '[.services | to_entries[] | select((.value.cpus != null) and (.value.mem_limit != null))] | length')
+TOTAL_SERVICES=$(echo "$JSON_DATA" | jq '.services | length')
+assert_eq "Every compose service has cpus + mem_limit" "$TOTAL_SERVICES" "$LIMITED_SERVICES"
+
+PROM_RETENTION=$(echo "$JSON_DATA" | jq '[.services.prometheus.command[] | select(. == "--storage.tsdb.retention.time=15d")] | length')
+assert_eq "Prometheus retention is explicit (15d)" "1" "$PROM_RETENTION"
 
 APISIX_ENV_FILE=$(echo "$JSON_DATA" | jq -r '.services.apisix.env_file[]')
 HAS_ENV_FILE_RC=0

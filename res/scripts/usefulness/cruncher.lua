@@ -386,25 +386,28 @@ local function round2(x)
     return math.floor(x * 100 + 0.5) / 100
 end
 
--- Input: 9 TSV fields (message last: it may contain TSV-escaped tabs/newlines):
+-- Input: 10 TSV fields (message last: it may contain TSV-escaped tabs/newlines):
 -- request_id, model, ts, is_followup, guard_blocks, guard_rules_csv,
--- user_rejections, rule_denials, message. Fields 5-8 are friction counts
--- computed by SQL in the orchestrator (SPEC-USEFULNESS-TELEMETRY §5.2);
--- guard_rules_csv is a plain comma-joined id list (TSV-safe: ClickHouse
--- output-escapes quotes, so SQL must not build the array literal) and is
--- re-encoded here into the ClickHouse array format via ch_array.
+-- user_rejections, rule_denials, mod_rejections, message. Fields 5-8 are
+-- friction counts computed by SQL in the orchestrator (SPEC-USEFULNESS-
+-- TELEMETRY §5.2); field 9 (mod_rejections) counts trailing moderator
+-- unfinished-work / answer-continuation verdicts and is folded into
+-- signal_count below. guard_rules_csv is a plain comma-joined id list
+-- (TSV-safe: ClickHouse output-escapes quotes, so SQL must not build the
+-- array literal) and is re-encoded here into the ClickHouse array format
+-- via ch_array.
 -- Output columns: ... signal_count, signal_weight, then the four friction
 -- fields, then dict_version.
-local function split9(line)
+local function split10(line)
     local fields = {}
     local pos = 1
-    for i = 1, 8 do
+    for i = 1, 9 do
         local s, e = line:find("\t", pos, true)
         if not s then return nil end
         fields[i] = line:sub(pos, s - 1)
         pos = e + 1
     end
-    fields[9] = line:sub(pos)
+    fields[10] = line:sub(pos)
     return fields
 end
 
@@ -413,14 +416,16 @@ function Cruncher.run_filter(st, dict_version, instream, outstream)
     outstream = outstream or io.stdout
     for line in instream:lines() do
         if line ~= "" then
-            local f = split9(line)
+            local f = split10(line)
             if not f then
                 io.stderr:write("cruncher: skipping malformed row\n")
             else
                 local request_id, model, ts, is_followup = f[1], f[2], f[3], f[4]
-                local msg = unescape_tsv(f[9])
+                local mod_rej = tonumber(f[9]) or 0
+                local msg = unescape_tsv(f[10])
                 local parsed = (msg == "") and 0 or 1
                 local r = Cruncher.match_message(st, msg)
+                r.signal_count = r.signal_count + mod_rej
                 local rules = {}
                 if f[6] ~= "" then
                     for id in f[6]:gmatch("[^,]+") do rules[#rules + 1] = id end

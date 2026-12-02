@@ -1,0 +1,11 @@
+[Unit]
+Description=Run gateway-score-refit weekly Sun 03:00 (AUDIT-SCORING-2026-11-29 governance: purpose tags + session facts refresh)
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00
+Persistent=true
+RandomizedDelaySec=600
+Unit=gateway-score-refit.service
+
+[Install]
+WantedBy=timers.target

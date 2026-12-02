@@ -97,6 +97,10 @@ HAS_TENANT_ID_RC=0
 HAS_TENANT_ID=$(grep -c 'x-gateway-tenant-id' "$VECTOR_TOML" ) || { HAS_TENANT_ID_RC=$?; HAS_TENANT_ID="0"; }
 assert_eq "Remap extracts x-gateway-tenant-id header" "1" "$HAS_TENANT_ID"
 
+HAS_PURPOSE_RC=0
+HAS_PURPOSE=$(grep -c 'x-gateway-purpose' "$VECTOR_TOML" ) || { HAS_PURPOSE_RC=$?; HAS_PURPOSE="0"; }
+assert_eq "Remap extracts x-gateway-purpose header" "1" "$HAS_PURPOSE"
+
 HAS_SESSION_ID_RC=0
 HAS_SESSION_ID=$(grep -c 'x-session-id' "$VECTOR_TOML" ) || { HAS_SESSION_ID_RC=$?; HAS_SESSION_ID="0"; }
 assert_eq "Remap extracts x-session-id header" "1" "$HAS_SESSION_ID"

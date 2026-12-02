@@ -1,4 +1,4 @@
-WITH gated AS (SELECT model FROM llm_gateway.usage_log WHERE {{ time_filter('timestamp') }} AND model != '' GROUP BY model HAVING count() >= 100),
+WITH gated AS (SELECT model FROM llm_gateway.usage_log WHERE {{ time_filter('timestamp') }} AND model != '' AND purpose NOT IN ('moderation', 'benchmark', 'utility') GROUP BY model HAVING count() >= 100),
 ev AS (
     SELECT
         u.completion_tokens AS ct,
@@ -10,6 +10,7 @@ ev AS (
     INNER JOIN llm_gateway.usage_log u ON u.request_id = r.request_id
     INNER JOIN llm_gateway.request_signals s ON s.request_id = r.request_id
     WHERE {{ time_filter('r.timestamp') }}
+      AND r.purpose NOT IN ('moderation', 'benchmark', 'utility')
       AND r.request_id != ''
       AND coalesce(nullIf(r.key_id,''), nullIf(r.api_key_id,''), 'unknown') IN ({{ gf_str_multi('api_key') }})
       AND u.model IN ({{ gf_str_multi('model') }})
@@ -22,6 +23,7 @@ agg AS (
         round(sumIf(cost, aborted > 0), 2) AS wasted_cost
     FROM llm_gateway.usage_log
     WHERE {{ time_filter('timestamp') }}
+      AND purpose NOT IN ('moderation', 'benchmark', 'utility')
       AND coalesce(nullIf(key_id,''), nullIf(api_key_id,''), 'unknown') IN ({{ gf_str_multi('api_key') }})
       AND model IN ({{ gf_str_multi('model') }})
       AND model IN (SELECT model FROM gated)

@@ -131,13 +131,17 @@ assert_eq "failed-backup cleanup does not mutate system.backups" "0" \
     "$(grep -c "$KW_ALTER_TABLE system.backups DELETE" "$REPO_ROOT/res/scripts/gateway-ch-backup.sh")"
 
 # ── core-utilisation tuning (32-core host) ────────────────────────────────
+# AUDIT-PROVISIONING-2026-11-29 item 3: pool 16 x ratio 2 = 32 merge/mutation
+# threads max (was 32 x 3 = 96, which saturated the host).
 PERF_XML="$REPO_ROOT/conf/clickhouse-performance.xml"
 PERF_USER_XML="$REPO_ROOT/conf/clickhouse-users.d/performance.xml"
 perf_rc=0
 PERF_BODY="$(cat "$PERF_XML")" || perf_rc=$?
 assert_eq "clickhouse-performance.xml exists" "0" "$perf_rc"
-assert_eq "background pool sized for all cores" "1" \
-    "$(printf '%s' "$PERF_BODY" | grep -c '<background_pool_size>32</background_pool_size>')"
+assert_eq "background pool capped at half the cores" "1" \
+    "$(printf '%s' "$PERF_BODY" | grep -c '<background_pool_size>16</background_pool_size>')"
+assert_eq "merge concurrency ratio capped at 2" "1" \
+    "$(printf '%s' "$PERF_BODY" | grep -c '<background_merges_mutations_concurrency_ratio>2</background_merges_mutations_concurrency_ratio>')"
 assert_eq "mutation free-entries threshold lowered" "1" \
     "$(printf '%s' "$PERF_BODY" | grep -c '<number_of_free_entries_in_pool_to_execute_mutation>8<')"
 perf_user_rc=0

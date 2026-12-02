@@ -227,44 +227,59 @@ flush_block() {
   BLOCK_SIG=0
 }
 
-while IFS= read -r WT0; do
-  [ -z "$WT0" ] && continue
-  W_NEXT_S=$(date -u -d "$WT0" +%s)
-  WT1="$(date -u -d "@$((W_NEXT_S + 3600))" '+%F %T')"
+# Block-oriented pipeline (AUDIT-GATEWAY-FULL-2026-11-29 section 2): ONE
+# fetch query and ONE luajit exec per FLUSH_WINDOWS block (dictionaries
+# load once per block, not once per hour), streamed through files instead
+# of multi-MB shell variables.
+HOURS_FILTERED=$(printf '%s\n' "$HOURS" | grep . ) || HOURS_FILTERED=""
+if [ -n "$HOURS_FILTERED" ]; then
+  mapfile -t HOUR_LIST <<< "$HOURS_FILTERED"
+else
+  HOUR_LIST=()
+fi
+N_LIST=${#HOUR_LIST[@]}
+IDX=0
+while [ "$IDX" -lt "$N_LIST" ]; do
+  BLOCK_START="${HOUR_LIST[$IDX]}"
+  END_IDX=$(( IDX + FLUSH_WINDOWS - 1 ))
+  [ "$END_IDX" -ge "$N_LIST" ] && END_IDX=$(( N_LIST - 1 ))
+  LAST_W="${HOUR_LIST[$END_IDX]}"
+  LAST_S=$(date -u -d "$LAST_W" +%s)
+  BLOCK_END="$(date -u -d "@$((LAST_S + 3600))" '+%F %T')"
+  BLOCK_COUNT=$(( END_IDX - IDX + 1 ))
+
   LIMIT_CLAUSE=""
   [[ "$LIMIT" -gt 0 ]] && LIMIT_CLAUSE="LIMIT $LIMIT"
+  sql_render ops/crunch-usefulness/fetch-window.sql \
+      DB="$DATABASE" WT0="$BLOCK_START" WT1="$BLOCK_END" LIMIT_CLAUSE="$LIMIT_CLAUSE" \
+      > "$TMP_DIR/fetch.sql"
+  ch_exec_file "$TMP_DIR/fetch.sql" 300 > "$TMP_DIR/rows.tsv" \
+      || { echo "[crunch] ERROR: fetch failed for block ${BLOCK_START}" >&2; exit 1; }
+  N_ROWS=$(wc -l < "$TMP_DIR/rows.tsv")
 
-  ROWS=$(ch "$(sql_render ops/crunch-usefulness/fetch-window.sql \
-      DB="$DATABASE" WT0="$WT0" WT1="$WT1" LIMIT_CLAUSE="$LIMIT_CLAUSE")") \
-      || { echo "[crunch] ERROR: fetch failed for window ${WT0}" >&2; exit 1; }
-
-  N_ROWS=$(printf '%s\n' "$ROWS" | grep -c . ) || N_ROWS=0
   if [ "$N_ROWS" -eq 0 ]; then
+    IDX=$(( END_IDX + 1 ))
     continue
   fi
 
-  MATCHED=$(printf '%s\n' "$ROWS" | "$PODMAN_BIN" exec -i "$APISIX_CONTAINER" \
+  "$PODMAN_BIN" exec -i "$APISIX_CONTAINER" \
       /usr/local/openresty/luajit/bin/luajit "$CONT_CRUNCHER" \
-      "$CONT_PROF" "$CONT_PHRASES" "$CONT_VADER" "$CONT_BLOCK" "$DICT_VERSION") \
-      || { echo "[crunch] ERROR: lua cruncher failed for window ${WT0}" >&2; exit 1; }
-
-  N_SIG=$(printf '%s\n' "$MATCHED" | awk -F'\t' '$12 > 0' | wc -l ) || N_SIG=0
-
-  printf '%s\n' "$MATCHED" >> "$BATCH_FILE"
-  if [ -z "$BLOCK_START" ]; then
-    BLOCK_START="$WT0"
+      "$CONT_PROF" "$CONT_PHRASES" "$CONT_VADER" "$CONT_BLOCK" "$DICT_VERSION" \
+      < "$TMP_DIR/rows.tsv" > "$TMP_DIR/matched.tsv" \
+      || { echo "[crunch] ERROR: lua cruncher failed for block ${BLOCK_START}" >&2; exit 1; }
+  N_MATCHED=$(wc -l < "$TMP_DIR/matched.tsv")
+  if [ "$N_MATCHED" -ne "$N_ROWS" ]; then
+    echo "[crunch] ERROR: cruncher line mismatch for block ${BLOCK_START} (in=$N_ROWS out=$N_MATCHED)" >&2
+    exit 1
   fi
-  BLOCK_END="$WT1"
-  BLOCK_COUNT=$(( BLOCK_COUNT + 1 ))
-  BLOCK_ROWS=$(( BLOCK_ROWS + N_ROWS ))
-  BLOCK_SIG=$(( BLOCK_SIG + N_SIG ))
-  N_DONE=$(( N_DONE + 1 ))
+  N_SIG=$(awk -F'\t' '$12 > 0' "$TMP_DIR/matched.tsv" | wc -l) || N_SIG=0
 
-  if [ "$BLOCK_COUNT" -ge "$FLUSH_WINDOWS" ]; then
-    flush_block
-  fi
-done <<< "$HOURS"
-
-flush_block
+  cat "$TMP_DIR/matched.tsv" >> "$BATCH_FILE"
+  BLOCK_ROWS=$N_ROWS
+  BLOCK_SIG=$N_SIG
+  N_DONE=$(( N_DONE + BLOCK_COUNT ))
+  flush_block
+  IDX=$(( END_IDX + 1 ))
+done
 
 echo "[crunch] done: windows=$N_DONE/$N_HOURS rows=$TOTAL_ROWS signal_rows=$TOTAL_SIGNALS"

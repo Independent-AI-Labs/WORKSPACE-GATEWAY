@@ -15,7 +15,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 SCRIPT="$REPO_ROOT/res/scripts/fix-model-attribution.sh"
 OPS="$REPO_ROOT/conf/sql/ops/fix-model-attribution"
 MAKEFILE="$REPO_ROOT/Makefile"
-UNIT="$REPO_ROOT/res/ansible/templates/gateway-model-attribution-check.service.j2"
+UNIT="$REPO_ROOT/res/systemd/templates/gateway-model-attribution-check.service.j2"
 INIT="$REPO_ROOT/conf/sql/clickhouse-init.sql"
 MIG12="$REPO_ROOT/conf/sql/migrations/000012_add_cache_write_tokens.up.sql"
 

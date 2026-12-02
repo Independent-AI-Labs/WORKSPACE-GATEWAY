@@ -98,13 +98,16 @@ Answer, per model (with ≥ 100 logged responses), from production traffic:
 | ID | Requirement |
 |----|-------------|
 | FR-1.1 | `sse-usage.lua` MUST record `ttft_first_byte_ms` at the first non-empty `body_filter` chunk as `(ngx.now() - request_start_time) * 1000`, at most once per request. |
-| FR-1.2 | `sse_usage_lib` SSE scanning MUST additionally report the first content-bearing event (non-empty `content` or `reasoning_content` delta, or non-empty text part in JSON responses-API frames) so `sse-usage.lua` can stamp `ttft_content_ms`. |
+| FR-1.2 | `sse_usage_lib` SSE scanning MUST additionally report the first content-bearing event (non-empty `content` or `reasoning_content` delta, non-empty text part in JSON responses-API frames, or an Anthropic `content_block_start` with a typed `content_block`) so `sse-usage.lua` can stamp `ttft_content_ms`. The block open keeps TTFT at the first generated token when `thinking.display` is `"omitted"` and thinking deltas are empty. |
 | FR-1.3 | `sse-usage.lua` `log` phase MUST compute `duration_ms` as `(ngx.now() - request_start_time) * 1000` and MUST include `ttft_first_byte_ms`, `ttft_content_ms`, `duration_ms` in the `usage_log` entry JSON. |
 | FR-1.4 | For non-stream (JSON) responses, both TTFT columns MUST equal `duration_ms` (whole body arrives at once). |
 | FR-1.5 | Aborted streams (client or provider) MUST still carry timing columns; a cancel before first byte is the strongest negative latency signal and MUST be distinguishable (`ttft_first_byte_ms = 0` with `duration_ms > 0`). |
 | FR-1.6 | `usage_log` schema MUST gain `ttft_first_byte_ms UInt32 DEFAULT 0`, `ttft_content_ms UInt32 DEFAULT 0`, `duration_ms UInt32 DEFAULT 0` via a new migration and `conf/sql/clickhouse-init.sql`. |
 | FR-1.7 | The `billing_ledger_mv` materialized view MUST be recreated (DROP + CREATE; its SELECT is frozen at creation) so `billing_ledger.ttft_ms` receives `ttft_content_ms` and `llm_latency_ms` receives `duration_ms`; rows written before this change keep their historical zeros. |
 | FR-1.8 | Request-path overhead added by FR-1.1-1.3 MUST be O(1) per chunk (two integer stamps and one boolean check); no dictionary matching or regex work may run in the request path. |
+| FR-1.9 | `sse-usage.lua` MUST stamp the last non-empty chunk and MUST classify single-burst (buffered) SSE delivery explicitly via `sse_usage_lib.is_buffered_delivery`: whole body within 100 ms of the first byte, or first content within 100 ms of EOF. Rows with no content and JSON rows (`is_stream=0`) MUST stay `buffered=0`. No token-count inference is permitted. |
+| FR-1.10 | `usage_log` MUST gain `buffered UInt8 DEFAULT 0` (migration 000018 + `conf/sql/clickhouse-init.sql`); the entry JSON MUST carry it. |
+| FR-1.11 | Historical rows MUST be classifiable by an idempotent backfill (`res/scripts/backfill/buffered.sh`, SQL in `conf/sql/ops/backfill-buffered/`); migrated `ocm_` rows keep real per-message timing and MUST NOT be reclassified. Speed panels MUST separate cohorts: prefill/decode/TTFT over `buffered=0` only; non-stream deliveries (`buffered=1 OR is_stream=0`) get a whole-request throughput metric (`completion_tokens / duration_ms`) that MUST NOT be presented as decode speed. |
 
 ### FR-2: Batch Cruncher (periodic, idempotent, Lua core)
 
@@ -116,7 +119,7 @@ Answer, per model (with ≥ 100 logged responses), from production traffic:
 | FR-2.4 | ClickHouse MUST pre-extract per-row the last `role=user` message text and the follow-up flag (JSON functions in the SELECT); the Lua core MUST NOT parse JSON (TSV in, TSV out) and MUST run on the APISIX container's openresty luajit (host has no Lua). |
 | FR-2.5 | The Lua matching core MUST be pure stdlib Lua (no `resty.*`, no cjson) so it is testable under plain luajit. |
 | FR-2.6 | `request_signals` MUST store, per request: `request_id`, `model`, `timestamp`, `is_followup UInt8`, `parsed UInt8`, `profane UInt8`, `profane_count UInt16`, `profane_terms Array(String)` (one canonical entry per matched occurrence), `frustrated UInt8`, `frustration_count UInt16`, `frustration_terms Array(String)` (one canonical entry per matched occurrence), `signal_count UInt16` (deduplicated occurrence count), `signal_weight Float32` (Σ valence-factored weights, FR-5.7). Raw message text MUST NOT be stored (privacy: matched terms only). |
-| FR-2.7 | Rows whose `req_body` is empty or unparseable (e.g. truncated at the 256 KiB http-logger cap) MUST be recorded with zero signals and `parsed=0` so coverage bias is measurable, never hidden. Such a row MUST still carry its `model` (and `stream`), taken from the value `sse-usage` parses at access time and attaches to the log entry via `log_format_extra` (never re-parsed from the truncated body), so over-cap requests count under their model with zero observed signals rather than being stored with an empty model and dropped from every per-model view. |
+| FR-2.7 | Rows whose `req_body` is empty or unparseable (e.g. historical rows truncated at the former 256 KiB http-logger cap; ceilings are 100 MiB since 2026-11-29) MUST be recorded with zero signals and `parsed=0` so coverage bias is measurable, never hidden. Such a row MUST still carry its `model` (and `stream`), taken from the value `sse-usage` parses at access time and attaches to the log entry via `log_format_extra` (never re-parsed from the truncated body), so over-cap requests count under their model with zero observed signals rather than being stored with an empty model and dropped from every per-model view. |
 
 ### FR-3: Dictionaries
 
@@ -221,7 +224,7 @@ Answer, per model (with ≥ 100 logged responses), from production traffic:
 | NFR-1.3 | No raw user text beyond what already exists in `request_log` may be created; `request_signals` stores matched terms only. |
 | NFR-1.4 | Dictionary snapshots and cruncher are versioned in-repo; deploys are reproducible without network access. |
 | NFR-1.5 | All new tests MUST run under the existing `make check` gates. |
-| NFR-1.6 | The cruncher MUST be scheduled daily at 00:00 local time via a systemd timer (with the manual `make gw-crunch-usefulness` target invoking the same unit); the unit MUST be templated under `res/ansible/templates/` and installed by the existing deployment automation (`res/ansible/compose.yml --tags timers`, also reached via `make gw-install-crunch-timer`). The unit MUST NOT set `NoNewPrivileges` or `PrivateTmp`: the host-exec shell guard requires NNP=0 for its `/bin/bash` file capability and both settings made every scheduled run fail (exit 3). It MUST set `PODMAN_PATH` to the sanctioned CI podman binary so scripts never resolve the unapproved `/usr/local/bin/podman` wrapper. |
+| NFR-1.6 | The cruncher MUST be scheduled daily at 00:00 local time via a systemd timer (with the manual `make gw-crunch-usefulness` target invoking the same unit); the unit MUST be templated under `res/systemd/templates/` and installed by the deployment script (`res/scripts/gateway-systemd.sh timers`, also reached via `make gw-install-crunch-timer`). The unit MUST NOT set `NoNewPrivileges` or `PrivateTmp`: the host-exec shell guard requires NNP=0 for its `/bin/bash` file capability and both settings made every scheduled run fail (exit 3). It MUST set `PODMAN_PATH` to the sanctioned CI podman binary so scripts never resolve the unapproved `/usr/local/bin/podman` wrapper. |
 
 ## 4. Constraints
 
@@ -229,7 +232,7 @@ Answer, per model (with ≥ 100 logged responses), from production traffic:
 |----|------------|--------|
 | C-1 | ClickHouse is the analytics store; no PostgreSQL exists in the stack | RUNTIME-TOPOLOGY |
 | C-2 | Host has no Lua interpreter; Lua runs in the APISIX container (`/usr/local/openresty/luajit/bin/luajit`), as existing tests already do | tests/config/test_model_registry.sh |
-| C-3 | `req_body` is capped at 256 KiB by http-logger; over-cap sessions truncate and may lose the last user message | conf/apisix.yaml |
+| C-3 | RESOLVED 2026-11-29 (AUDIT-SCORING): http-logger ceilings raised to 100 MiB per direction on every route; full text captured. Historical rows pre-2026-11-29 remain truncated (parsed=0 coverage stance applies) | conf/apisix.yaml |
 | C-4 | Dictionary licenses: MIT (google-profanity-words) and MIT (VADER lexicon) | GitHub API, 2026-09-16 |
 | C-5 | Prometheus exports no first-byte/TTFT metric; total request latency only | research, REQ-DASHBOARD FR-4.10 |
 | C-6 | MV SELECT expressions are immutable after creation; wiring ledger columns requires MV recreation | ClickHouse semantics |
@@ -280,13 +283,14 @@ Answer, per model (with ≥ 100 logged responses), from production traffic:
 | Item | Status | Evidence |
 |------|--------|----------|
 | FR-1.x TTFT/duration capture | Implemented | plugins/custom/sse-usage.lua (body_filter stamps, log-phase duration); plugins/custom/sse_usage_lib.lua (has_content); conf/sql/migrations/000008_add_ttft_duration.{up,down}.sql; conf/sql/clickhouse-init.sql |
+| FR-1.9-1.11 buffered delivery | Implemented | sse_usage_lib.is_buffered_delivery + last-chunk stamp; migration 000018_add_buffered_flag; res/scripts/backfill/buffered.sh + conf/sql/ops/backfill-buffered/; performance panels p30/p44/p48 buffered=0 cohorts, p48 Buffered (%), p49 request throughput |
 | FR-2.x batch cruncher | Implemented | res/scripts/crunch-usefulness.sh + res/scripts/usefulness/cruncher.lua; compose mounts in res/docker/docker-compose{,.prod}.yml and tests/docker-compose.test.yml |
 | FR-3.x dictionaries | Implemented | conf/profanity/{en.txt,vader-negative.txt,frustration-phrases.txt} + README; res/scripts/update-dictionaries.sh; make gw-update-dictionaries |
 | FR-4.x matching semantics | Implemented | res/scripts/usefulness/cruncher.lua (SymSpell delete-1, bounded Levenshtein, trigram phrases, dedup precedence); tests/lua/test_usefulness_cruncher.lua |
 | FR-5.x weighting/normalization | FR-5.1 removed (2026-09-17 operator order: rejection_mode + p32 deleted); weighting remains at storage level | request_signals.signal_weight; gateway-model-experience.json (per-bucket denominators, sparse-bucket HAVING) |
 | FR-6.x dashboard | Implemented | conf/grafana/dashboards/gateway-model-experience.json (6 panels) + gateway-model-performance.json (5 panels); tests/config/test_dashboard_experience.sh + test_dashboard_performance.sh; REQ-DASHBOARD FR-1.1 amended to 5 dashboards |
 | FR-7.x derived metrics | Implemented | dashboard p30/p36/p37/p38/p39 queries |
-| NFR-1.6 daily 00:00 scheduling | Implemented | res/ansible/templates/gateway-{usefulness-crunch,ch-backup}.{service,timer}.j2; rendered by res/ansible/compose.yml (`--tags timers`); make gw-install-crunch-timer; tests/config/test_systemd_units.sh |
+| NFR-1.6 daily 00:00 scheduling | Implemented | res/systemd/templates/gateway-{usefulness-crunch,ch-backup}.{service,timer}.j2; rendered by res/scripts/gateway-systemd.sh (`timers`); make gw-install-crunch-timer; tests/config/test_systemd_units.sh |
 | FR-8.x friction telemetry | Implemented | migration 000009 + conf/sql/clickhouse-init.sql; marker SQL in res/scripts/crunch-usefulness.sh; live 2026-09-16 backfill: 13,467 guard blocks (2,964 requests), 81 user rejections, 52 rule denials, 13 rule ids |
 | FR-9.x score family | Implemented | gateway-model-experience.json p40/p47 (Overall = sqrt(PAI × Reliability), fixed goalposts 50/100/5/5, geometric aggregation, ≥30-request gate, friction/speed excluded); live: 12 models ranked, kimi-k3 88.7 / glm-5.3 81.9 / glm-5.2 0.0 |
 | FR-10.x dashboard refinement | Implemented | p40-p43 + p50-only speed panels (p30/p44, full fleet via migrated timing); FR-10.3/4/5 readability pass (censored merged strings table, %/USD waste, human names, tiered layout split across experience/performance dashboards); FR-10.6 merged scorecard cells + include_local toggle; p35/p39 removed, p45 added; test_dashboard_experience.sh 74/74 + test_dashboard_performance.sh 53/53 |

@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh gateway provider pricing hourly and guard unpriced traffic (SPEC-COST-CALC forward-fill)
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=120
+Unit=gateway-provider-sync.service
+
+[Install]
+WantedBy=timers.target

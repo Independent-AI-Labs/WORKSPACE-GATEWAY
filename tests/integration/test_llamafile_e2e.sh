@@ -10,7 +10,7 @@ set -euo pipefail
 # and the event_id alignment fix is validated end-to-end on live data.
 #
 # Requires NO OPENCODE_API_KEY and NO credits: only the local llamafile server
-# (make install-llamafile MODEL=minicpm5-1b on the VM) + a running gateway.
+# (operator: make restart-llamafile MODEL=minicpm5-2b-fp8 in WORKSPACE-VM) + a running gateway.
 
 _SELF="${BASH_SOURCE[0]}"
 if [ -n "${SHG_SCRIPT_PATH:-}" ]; then
@@ -44,7 +44,7 @@ fi
 # local LLM to pass).
 if ! llamafile_reachable; then
     echo "[SKIP] relay-llamafile upstream not reachable at $GATEWAY_URL/llamafile/v1/models"
-    echo "       (start it: make install-llamafile MODEL=minicpm5-1b on the VM)"
+    echo "       (operator: make restart-llamafile MODEL=minicpm5-2b-fp8 in WORKSPACE-VM)"
     echo ""
     echo "llamafile e2e tests: skipped (llamafile not running)"
     exit 0

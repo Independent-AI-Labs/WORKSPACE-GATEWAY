@@ -163,13 +163,16 @@ end
 do
     local out = {}
     local outstream = { write = function(self, chunk) out[#out + 1] = chunk end }
-    -- 9-field input contract (SPEC §3.2): friction counts in fields 5-8;
-   -- guard_rules arrives as plain csv (SQL never builds the array literal -
+    -- 10-field input contract (SPEC §3.2): friction counts in fields 5-8;
+    -- field 9 = mod_rejections (folded into signal_count); field 10 = message.
+    -- guard_rules arrives as plain csv (SQL never builds the array literal -
     -- ClickHouse TSV output escapes quotes); Lua re-encodes via ch_array.
     Cruncher.run_filter(st, "abc123", string_stream(
-        'r1\tmodel-a\t2026-09-16 00:00:00.000\t1\t3\tsuppress-pipe,suppress-null\t1\t0\tthis is pathetic\\nand shit\n' ..
-        'r2\tmodel-b\t2026-09-16 01:00:00.000\t0\t0\t\t0\t0\tlooks fine to me\n' ..
-        'r3\tmodel-c\t2026-09-16 02:00:00.000\t1\t0\t\t0\t0\t\n'), outstream)
+        'r1\tmodel-a\t2026-09-16 00:00:00.000\t1\t3\tsuppress-pipe,suppress-null\t1\t0\t0\tthis is pathetic\\nand shit\n' ..
+        'r2\tmodel-b\t2026-09-16 01:00:00.000\t0\t0\t\t0\t0\t0\tlooks fine to me\n' ..
+        'r3\tmodel-c\t2026-09-16 02:00:00.000\t1\t0\t\t0\t0\t0\t\n' ..
+        'r4\tmodel-d\t2026-09-16 03:00:00.000\t1\t0\t\t0\t0\t2\t\n' ..
+        'r5\tmodel-e\t2026-09-16 04:00:00.000\t1\t0\t\t0\t0\t1\tshit\n'), outstream)
     local lines = table.concat(out)
     local n = 0
     for line in lines:gmatch("[^\n]+") do
@@ -194,11 +197,18 @@ do
             assert_eq(f[6], "0", "tsv[2] clean message no profanity")
             assert_eq(f[12], "0", "tsv[2] signal_count 0")
             assert_eq(f[15], "[]", "tsv[2] empty csv to empty array")
-        else
+        elseif n == 3 then
             assert_eq(f[5], "0", "tsv[3] empty message parsed=0")
+            assert_eq(f[12], "0", "tsv[3] no mod, no sentiment -> signal_count 0")
+        elseif n == 4 then
+            assert_eq(f[5], "0", "tsv[4] empty message parsed=0")
+            assert_eq(f[12], "2", "tsv[4] mod_rejections=2 folded into signal_count")
+        else
+            assert_eq(f[6], "1", "tsv[5] profane flagged")
+            assert_eq(f[12], "2", "tsv[5] signal_count = 1 profane + 1 mod_rejection")
         end
     end
-    assert_eq(n, 3, "tsv[4] one output row per input row")
+    assert_eq(n, 5, "tsv[6] one output row per input row")
 end
 
 os.remove(PROF)

@@ -113,13 +113,17 @@ function plugin.body_filter(conf, ctx)
     local chunk = ngx.arg[1]
     local eof = ngx.arg[2]
 
-    --TTFT (first byte): stamp once on the first non-empty response chunk.
-    --Zero-cost guard; the stamp is the only per-chunk bookkeeping added here.
-    if type(chunk) == "string" and chunk ~= "" and not ctx.sse_first_byte_ms then
+    --First/last non-empty chunk stamps: first byte = TTFT, and the span
+    --between them classifies single-burst (buffered) delivery at log time.
+    --Zero-cost guard; two stamps are the only per-chunk bookkeeping here.
+    if type(chunk) == "string" and chunk ~= "" then
         local start_s = ngx.req.start_time()
         if start_s then
             local ms = math.floor((ngx.now() - start_s) * 1000 + 0.5)
-            if ms >= 0 then ctx.sse_first_byte_ms = ms end
+            if ms >= 0 then
+                if not ctx.sse_first_byte_ms then ctx.sse_first_byte_ms = ms end
+                ctx.sse_last_chunk_ms = ms
+            end
         end
     end
 
@@ -153,8 +157,9 @@ function plugin.body_filter(conf, ctx)
                 ctx.sse_is_stream = true
             end
             if ctx.sse_is_stream then
-                local usage, model, done, cost, has_content = sse_lib.scan_sse_for_usage(complete)
+                local usage, model, done, cost, has_content, refused = sse_lib.scan_sse_for_usage(complete)
                 if done then ctx.sse_completed = true end
+                if refused then ctx.sse_refused = true end
                 if usage then ctx.sse_usage = usage end
                 if model and model ~= "" then ctx.sse_model = model end
                 if cost and cost > 0 then ctx.sse_cost = cost end
@@ -166,7 +171,8 @@ function plugin.body_filter(conf, ctx)
                     end
                 end
             else
-                local usage, model, cost = sse_lib.parse_json_usage(complete)
+                local usage, model, cost, refused = sse_lib.parse_json_usage(complete)
+                if refused then ctx.sse_refused = true end
                 if usage then
                     ctx.sse_usage = usage
                     if model and model ~= "" then ctx.sse_model = model end
@@ -182,8 +188,9 @@ function plugin.body_filter(conf, ctx)
                 ctx.sse_is_stream = true
             end
             if ctx.sse_is_stream then
-                local usage, model, done, cost, has_content = sse_lib.scan_sse_for_usage(ctx.sse_buffer)
+                local usage, model, done, cost, has_content, refused = sse_lib.scan_sse_for_usage(ctx.sse_buffer)
                 if done then ctx.sse_completed = true end
+                if refused then ctx.sse_refused = true end
                 if usage then ctx.sse_usage = usage end
                 if model and model ~= "" then ctx.sse_model = model end
                 if cost and cost > 0 then ctx.sse_cost = cost end
@@ -195,7 +202,8 @@ function plugin.body_filter(conf, ctx)
                     end
                 end
             else
-                local usage, model, cost = sse_lib.parse_json_usage(ctx.sse_buffer)
+                local usage, model, cost, refused = sse_lib.parse_json_usage(ctx.sse_buffer)
+                if refused then ctx.sse_refused = true end
                 if usage then
                     ctx.sse_usage = usage
                     if model and model ~= "" then ctx.sse_model = model end
@@ -237,6 +245,7 @@ function plugin.log(conf, ctx)
     end
 
     local is_stream = ctx.sse_is_stream and 1 or 0
+    local provider_refused = ctx.sse_refused and 1 or 0
 
     --Stream timing (REQ-USEFULNESS-TELEMETRY FR-1): duration at log phase,
     --TTFT stamps from body_filter. JSON responses deliver the whole body at
@@ -255,6 +264,12 @@ function plugin.log(conf, ctx)
         ttft_first_byte = duration_ms
         ttft_content = duration_ms
     end
+
+    --Explicit buffered-delivery flag (SSE wire, single-burst body). JSON
+    --rows stay buffered=0: is_stream=0 already marks them non-stream.
+    local buffered = sse_lib.is_buffered_delivery(
+        is_stream == 1, ttft_first_byte, ctx.sse_last_chunk_ms, ttft_content, duration_ms
+    ) and 1 or 0
 
     local pt, ct, tt, cached, reasoning, cache_write = sse_lib.extract_tokens(ctx.sse_usage)
     --Response model when the stream carried one, else the request-body model
@@ -359,7 +374,10 @@ function plugin.log(conf, ctx)
         key_id = hashed,
         api_key_id = consumer,
         aborted = aborted,
+        provider_refused = provider_refused,
         is_stream = is_stream,
+        buffered = buffered,
+        purpose = ngx.var.http_x_gateway_purpose or "",
         ttft_first_byte_ms = ttft_first_byte,
         ttft_content_ms = ttft_content,
         duration_ms = duration_ms,

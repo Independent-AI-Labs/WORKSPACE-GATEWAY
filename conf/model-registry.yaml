@@ -46,3 +46,6 @@ models:
   minicpm5-1b-q8_0.gguf:
     aliases:
       - /zip/minicpm5-1b-q8_0.gguf
+  minicpm5-2b-fp8-q8_0.gguf:
+    aliases:
+      - /zip/minicpm5-2b-fp8-q8_0.gguf

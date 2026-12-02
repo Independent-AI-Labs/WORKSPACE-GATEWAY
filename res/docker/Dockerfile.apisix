@@ -32,6 +32,8 @@ COPY plugins/custom/provider_pricing.lua /usr/local/apisix/apisix/plugins/provid
 COPY plugins/custom/redact.lua /usr/local/apisix/apisix/plugins/redact.lua
 COPY plugins/custom/redact_lib.lua /usr/local/apisix/apisix/plugins/redact_lib.lua
 COPY plugins/custom/redact_walk.lua /usr/local/apisix/apisix/plugins/redact_walk.lua
+COPY plugins/custom/thinking-display.lua /usr/local/apisix/apisix/plugins/thinking-display.lua
+COPY plugins/custom/thinking_display_lib.lua /usr/local/apisix/apisix/plugins/thinking_display_lib.lua
 COPY conf/config.yaml /usr/local/apisix/conf/config.yaml
 COPY conf/apisix.yaml /usr/local/apisix/conf/apisix.yaml
 COPY conf/redact-patterns.json /etc/apisix/redact-patterns.json

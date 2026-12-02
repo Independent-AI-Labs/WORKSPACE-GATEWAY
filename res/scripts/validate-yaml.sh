@@ -8,7 +8,7 @@ cd "$REPO_ROOT"
 
 tmpfile=$(mktemp)
 trap 'rm -f $tmpfile' EXIT
-for f in conf/*.yaml res/docker/*.yml res/ansible/*.yml tests/*.yml; do
+for f in conf/*.yaml res/docker/*.yml tests/*.yml; do
 	[ -f "$f" ] || continue
 	echo "  checking $f"
 	podman run --rm \

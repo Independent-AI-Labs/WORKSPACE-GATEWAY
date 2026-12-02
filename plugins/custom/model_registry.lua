@@ -7,6 +7,7 @@ local M = {}
 
 local alias_map = {
     ["/zip/minicpm5-1b-q8_0.gguf"] = "minicpm5-1b-q8_0.gguf",
+    ["/zip/minicpm5-2b-fp8-q8_0.gguf"] = "minicpm5-2b-fp8-q8_0.gguf",
     ["accounts/fireworks/models/glm-5p0"] = "glm-5",
     ["accounts/fireworks/models/glm-5p1"] = "glm-5.1",
     ["accounts/fireworks/models/glm-5p2"] = "glm-5.2",
@@ -25,6 +26,7 @@ local alias_map = {
     ["kimi-k2.7-code"] = "kimi-k2.7-code",
     ["kimi-k3"] = "kimi-k3",
     ["minicpm5-1b-q8_0.gguf"] = "minicpm5-1b-q8_0.gguf",
+    ["minicpm5-2b-fp8-q8_0.gguf"] = "minicpm5-2b-fp8-q8_0.gguf",
     ["moonshotai/kimi-k2.7-code"] = "kimi-k2.7-code",
     ["moonshotai/kimi-k3"] = "kimi-k3",
     ["z-ai/glm-5"] = "glm-5",

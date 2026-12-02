@@ -326,6 +326,33 @@ local function content_detection_tests()
     end
 
     do
+        --content_block_start opens a generated block before any delta. With
+        --display "omitted" the thinking deltas stay empty, so the block open
+        --is the first observable generation signal under both display modes.
+        local _, _, _, _, has_content = sse_lib.scan_sse_for_usage(
+            'data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}\n\n')
+        assert_eq(has_content, true, "content[12] thinking block start (omitted display)")
+    end
+
+    do
+        local _, _, _, _, has_content = sse_lib.scan_sse_for_usage(
+            'data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}\n\n')
+        assert_eq(has_content, true, "content[13] text block start")
+    end
+
+    do
+        local _, _, _, _, has_content = sse_lib.scan_sse_for_usage(
+            'data: {"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"toolu_1","name":"edit","input":{}}}\n\n')
+        assert_eq(has_content, true, "content[14] tool_use block start")
+    end
+
+    do
+        local _, _, _, _, has_content = sse_lib.scan_sse_for_usage(
+            'data: {"type":"content_block_start","index":0}\n\n')
+        assert_eq(has_content, false, "content[15] block start without content_block")
+    end
+
+    do
         --Fifth return value is additive: old four-value contract unchanged.
         local usage, model, done, cost = sse_lib.scan_sse_for_usage(
             'data: {"model":"m","usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2,"estimated_cost":0.01}}\n\n')
@@ -437,6 +464,64 @@ local function anthropic_stream_tests()
     end
 end
 
+local function buffered_delivery_tests()
+    --Real stream: chunks spread over seconds, content early.
+    check(not sse_lib.is_buffered_delivery(true, 500, 8000, 600, 8500),
+        "buffered[1] spread stream not buffered")
+    --Whole-body burst: first byte and last chunk within the window at EOF.
+    check(sse_lib.is_buffered_delivery(true, 7900, 7950, 7900, 7960),
+        "buffered[2] whole-body burst")
+    --Tail burst: headers early, all content in the final burst.
+    check(sse_lib.is_buffered_delivery(true, 100, 8000, 7950, 8000),
+        "buffered[3] tail burst")
+    --Very short answer delivered in one burst still classifies as burst.
+    check(sse_lib.is_buffered_delivery(true, 50, 90, 60, 95),
+        "buffered[4] short burst")
+    --Cancel before any content: nothing delivered, never classified.
+    check(not sse_lib.is_buffered_delivery(true, 100, 100, 0, 5000),
+        "buffered[5] no content not buffered")
+    --JSON rows are non-stream via is_stream, never via this flag.
+    check(not sse_lib.is_buffered_delivery(false, 900, 900, 900, 900),
+        "buffered[6] json not flagged")
+    --Missing/nil inputs stay false.
+    check(not sse_lib.is_buffered_delivery(true, nil, nil, nil, nil),
+        "buffered[7] nil inputs")
+    check(not sse_lib.is_buffered_delivery(true, 0, 0, 100, 5000),
+        "buffered[8] no first byte, content mid-stream")
+    --Boundary: exactly the window is not a burst.
+    check(not sse_lib.is_buffered_delivery(true, 1000, 1100, 1000, 5000),
+        "buffered[9] span == window not burst")
+    check(not sse_lib.is_buffered_delivery(true, 100, 5000, 4900, 5000),
+        "buffered[10] tail gap == window not burst")
+end
+
+local function refusal_tests()
+    -- Anthropic message_delta stop_reason refusal.
+    local _, _, _, _, _, refused = sse_lib.scan_sse_for_usage(
+        'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"refusal"}}\n')
+    assert_eq(refused, true, "refusal[1] anthropic stop_reason refusal flagged")
+    -- OpenAI finish_reason content_filter.
+    local _, _, _, _, _, refused2 = sse_lib.scan_sse_for_usage(
+        'data: {"choices":[{"finish_reason":"content_filter","delta":{}}]}\n')
+    assert_eq(refused2, true, "refusal[2] openai finish_reason content_filter flagged")
+    -- OpenAI message.refusal non-null.
+    local _, _, _, _, _, refused3 = sse_lib.scan_sse_for_usage(
+        'data: {"choices":[{"message":{"refusal":"blocked"}}]}\n')
+    assert_eq(refused3, true, "refusal[3] openai message.refusal flagged")
+    -- Normal completion is not a refusal.
+    local _, _, _, _, _, refused4 = sse_lib.scan_sse_for_usage(
+        'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\ndata: [DONE]\n')
+    assert_eq(refused4, false, "refusal[4] end_turn not flagged")
+    -- JSON error body carrying content_filter type.
+    local _, _, _, jref = sse_lib.parse_json_usage(
+        '{"error":{"type":"content_filter","message":"blocked"}}')
+    assert_eq(jref, true, "refusal[5] json content_filter error flagged")
+    -- event_is_refusal direct.
+    assert_eq(sse_lib.event_is_refusal({stop_reason = "refusal"}), true, "refusal[6] helper top-level stop_reason")
+    assert_eq(sse_lib.event_is_refusal({type = "message_delta", delta = {stop_reason = "end_turn"}}), false, "refusal[7] helper end_turn")
+    assert_eq(sse_lib.event_is_refusal(nil), false, "refusal[8] helper nil safe")
+end
+
 local function main()
     buffer_chunk_tests()
     scan_sse_tests()
@@ -444,6 +529,8 @@ local function main()
     extract_tokens_tests()
     content_detection_tests()
     anthropic_stream_tests()
+    buffered_delivery_tests()
+    refusal_tests()
 
     io.write(string.format("\n==== SSE usage lib tests: %d passed, %d failed ====\n", pass, fail))
     if fail > 0 then

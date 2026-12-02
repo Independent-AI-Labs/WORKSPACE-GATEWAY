@@ -19,6 +19,7 @@
 --   event_id  request_id  timestamp  provider_id  model  prompt  completion
 --   total  cached  cache_write  reasoning  cost_source  cost
 --   cost_input_uncached  cost_cached  cost_cache_write  cost_output  cost_reasoning
+--   pricing_source
 --
 -- Correction rows (stdout, unit-separator (\31) separated):
 --   event_id  request_id  timestamp  new_cost  old_cost  old_source
@@ -168,6 +169,14 @@ function M.decide(prices, row, epsilon)
             components_stale = differs(14, bd.input) or differs(15, bd.cached)
                 or differs(16, bd.cache_write) or differs(17, bd.output)
                 or differs(18, bd.reasoning)
+            --pricing_source (row[19]) is part of the row too: a priced row
+            --whose provenance column is empty or names the wrong channel is
+            --rewritten even when the amount coincides. Legacy 18-column
+            --fixtures omit the field (nil) and are left alone.
+            local old_psource = row[19]
+            if old_psource ~= nil and old_psource ~= price.source then
+                components_stale = true
+            end
             --Provenance is part of the row: a priced row whose source still
             --names the wrong channel is corrected even when the amount
             --coincides, so the enum reflects where the price came from.

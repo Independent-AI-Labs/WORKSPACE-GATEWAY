@@ -36,8 +36,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
@@ -78,8 +78,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
@@ -127,8 +127,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
@@ -204,8 +204,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
@@ -257,8 +257,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
@@ -310,8 +310,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
@@ -359,8 +359,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
@@ -408,8 +408,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
@@ -450,8 +450,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
@@ -492,8 +492,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
@@ -534,8 +534,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
@@ -576,8 +576,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
@@ -627,22 +627,27 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
         patterns_file: "/etc/apisix/redact-patterns.json"
+      #Restore readable thinking summaries (Claude 4.7+ default "omitted").
+      thinking-display:
+        display: "summarized"
       sse-usage:
         clickhouse_addr: "http://clickhouse:8123"
         clickhouse_user: "apisix_rw"
         clickhouse_password_env: "CH_APISIX_PASSWORD"
 
   - id: relay-anthropic-coding-plan
-    # Byte-identical twin of relay-anthropic on its own prefix
-    # (REQ-PROVIDER-ANTHROPIC FR-1.4/FR-2.5). It exists solely so coding-plan
-    # (Claude Pro/Max subscription) traffic is attributed to a separate
-    # provider id; it still holds no credential and no auth plugin.
+    # Twin of relay-anthropic on its own prefix (REQ-PROVIDER-ANTHROPIC
+    # FR-1.4/FR-2.5) so coding-plan (Claude Pro/Max subscription) traffic is
+    # attributed to a separate provider id; no credential, no auth plugin.
+    # Deliberately WITHOUT thinking-display: the subscription upstream
+    # buffers the whole response when display=summarized is requested
+    # (FR-2.6), which destroys streaming and its timing telemetry.
     uri: /anthropic-coding-plan/*
     upstream:
       type: roundrobin
@@ -676,8 +681,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
@@ -725,8 +730,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
@@ -764,8 +769,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
@@ -816,8 +821,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:
@@ -861,8 +866,8 @@ routes:
         batch_max_size: 1
         include_req_body: true
         include_resp_body: true
-        max_req_body_bytes: 262144
-        max_resp_body_bytes: 1048576
+        max_req_body_bytes: 104857600
+        max_resp_body_bytes: 104857600
       proxy-buffering:
         disable: true
       redact:

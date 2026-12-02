@@ -81,7 +81,7 @@
     {
       "id": 30,
       "title": "Prefill Speed by Model (p50 tok/s, output-TTFT)",
-      "description": "How fast a model digests your prompt: prompt tokens divided by time to first output token (including reasoning), median (p50) over streams with valid timing. Includes migrated history. Windows under 100 ms are discarded.",
+      "description": "How fast a model digests your prompt: prompt tokens divided by time to first output token (including reasoning), median (p50) over streams with valid timing. Includes migrated history. Windows under 100 ms are discarded. Buffered deliveries (whole response at once) are excluded; their throughput is on the Request Throughput panel.",
       "type": "bargauge",
       "datasource": {
         "uid": "clickhouse",
@@ -149,7 +149,7 @@
     {
       "id": 44,
       "title": "Decode Speed by Model (p50 tok/s, output-TTFT)",
-      "description": "How fast a model writes once started: completion tokens (including reasoning) divided by generation time after the first output token, median (p50). Includes migrated history. Windows under 100 ms are discarded.",
+      "description": "How fast a model writes once started: completion tokens (including reasoning) divided by generation time after the first output token, median (p50). Includes migrated history. Windows under 100 ms are discarded. Buffered deliveries (whole response at once) have no decode window and are excluded; their whole-request throughput is on the Request Throughput panel.",
       "type": "bargauge",
       "datasource": {
         "uid": "clickhouse",
@@ -339,7 +339,7 @@
     {
       "id": 48,
       "title": "Stream Responsiveness (TTFT)",
-      "description": "How quickly a model starts answering: median and 95th-percentile time to first output token (including reasoning), plus the share of streams that start within 2 seconds. Streams without a recorded TTFT are excluded; models with fewer than 100 requests are hidden.",
+      "description": "How quickly a model starts answering: median and 95th-percentile time to first output token (including reasoning), plus the share of streams that start within 2 seconds, over incremental (non-buffered) streams. Buffered % shows the share of streams the upstream delivered as a single burst; those are excluded from the timing stats. Streams without a recorded TTFT are excluded; models with fewer than 100 requests are hidden.",
       "type": "stat",
       "datasource": {
         "uid": "clickhouse",
@@ -414,7 +414,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Goodput (TTFT ≤2s)"
+                "value": "Goodput (TTFT \u22642s)"
               },
               {
                 "id": "unit",
@@ -440,6 +440,46 @@
                     {
                       "color": "#70c1b3",
                       "value": 80
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Buffered (%)"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Buffered Streams"
+              },
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#70c1b3",
+                      "value": null
+                    },
+                    {
+                      "color": "#ffe066",
+                      "value": 5
+                    },
+                    {
+                      "color": "#f25f5c",
+                      "value": 25
                     }
                   ]
                 }
@@ -585,6 +625,74 @@
         "text": {
           "titleSize": 18,
           "valueSize": 36
+        }
+      }
+    },
+    {
+      "id": 49,
+      "title": "Request Throughput (non-stream delivery, p50 tok/s)",
+      "description": "Whole-request throughput for deliveries with no incremental timing: buffered SSE (upstream sent the whole response at once) and plain JSON responses. Completion tokens divided by total request time, median (p50). This is a lower bound on decode speed (it includes prompt processing), never a decode measurement. Windows under 100 ms are discarded.",
+      "type": "bargauge",
+      "datasource": {
+        "uid": "clickhouse",
+        "type": "grafana-clickhouse-datasource"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "queryType": "table",
+          "refId": "A",
+          "format": "table",
+          "rawSql": "{{sql:grafana/queries/gateway-model-performance-p49-A.sql}}"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "rowsToFields",
+          "options": {
+            "mappings": [
+              {
+                "fieldName": "name_str",
+                "handlerKey": "field.name"
+              },
+              {
+                "fieldName": "value",
+                "handlerKey": "field.value"
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "count:tok/s",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#247ba0"
+          },
+          "min": 0,
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "showUnfilled": true,
+        "text": {
+          "valueSize": 12
+        },
+        "sizing": "auto",
+        "minVizHeight": 10,
+        "minVizWidth": 0,
+        "namePlacement": "auto",
+        "reduceOptions": {
+          "values": true
         }
       }
     }

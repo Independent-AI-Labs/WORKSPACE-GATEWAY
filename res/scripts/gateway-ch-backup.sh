@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Nightly ClickHouse backup (REQ-SECURITY-HARDENING FR-4.5/FR-4.6, systemd unit
-# res/ansible/templates/gateway-ch-backup.{service,timer}.j2). Resolves the
+# res/systemd/templates/gateway-ch-backup.{service,timer}.j2). Resolves the
 # single destination from GW_BACKUP_DIR, proves it is a distinct writable mount,
 # runs the native BACKUP into the container-local `backups` disk, copies the
 # archive straight out with `podman cp`, then prunes to the newest
@@ -54,8 +54,22 @@ chq() {
 }
 
 # --- 0. Preflight: destination must be a separate, writable mount ---
-mkdir -p "$GW_BACKUP_DIR"
 ROOT_SRC="$(findmnt -no SOURCE /)"
+# Resolve the mount of the nearest existing ancestor BEFORE creating anything:
+# an unprovisioned destination must fail with a clear message, not a raw
+# mkdir permission error (AUDIT-PROVISIONING-2026-11-29 item 1).
+PROBE="$GW_BACKUP_DIR"
+while [ ! -e "$PROBE" ] && [ "$PROBE" != "/" ]; do
+    PROBE="$(dirname "$PROBE")"
+done
+PROBE_SRC="$(findmnt -no SOURCE --target "$PROBE")"
+if [ -z "$PROBE_SRC" ]; then
+    fail "cannot resolve the filesystem for GW_BACKUP_DIR=${GW_BACKUP_DIR}"
+fi
+if [ "$PROBE_SRC" = "$ROOT_SRC" ]; then
+    fail "GW_BACKUP_DIR=${GW_BACKUP_DIR} is on the root filesystem (${ROOT_SRC}); mount the backup destination first (RUNBOOK-SECRETS)"
+fi
+mkdir -p "$GW_BACKUP_DIR" || fail "cannot create GW_BACKUP_DIR=${GW_BACKUP_DIR}"
 DEST_SRC="$(findmnt -no SOURCE --target "$GW_BACKUP_DIR")"
 if [ -z "$DEST_SRC" ]; then
     fail "cannot resolve the filesystem for GW_BACKUP_DIR=${GW_BACKUP_DIR}"

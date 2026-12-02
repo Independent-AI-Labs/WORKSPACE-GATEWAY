@@ -1,0 +1,81 @@
+# Provisioned unified-alert rule (AUDIT-PROVISIONING-2026-11-29 item 1).
+# The nightly backup job failed without logging for 20 days (unprovisioned
+# ws-backup mount). Alert when no successful backup is younger than 36 h;
+# NoData (no backups recorded, e.g. after a server restart) also alerts.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: gateway-backup
+    folder: Gateway Ops
+    interval: 1h
+    rules:
+      - uid: gw-backup-freshness
+        title: ClickHouse backup missing or stale (>36h)
+        condition: C
+        for: 1h
+        noDataState: Alerting
+        execErrState: Error
+        annotations:
+          summary: "No successful ClickHouse backup in the last 36 hours. Check gateway-ch-backup.service and the GW_BACKUP_DIR mount (RUNBOOK-SECRETS)."
+          runbook_url: https://workspaceguardrails.com/grafana/d/gateway-ops-health
+        labels:
+          severity: critical
+          service: gateway
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: clickhouse
+            model:
+              datasource:
+                type: grafana-clickhouse-datasource
+                uid: clickhouse
+              queryType: table
+              format: table
+              rawSql: "{{sql:grafana/queries/alerts-backup-freshness.sql}}"
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              type: reduce
+              reducer: lastNotNull
+              interval: 1h
+              conditions:
+                - evaluator:
+                    params: []
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: []
+                  reducer:
+                    params: []
+                    type: last
+              settings:
+                mode: dropNN
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: B
+              type: threshold
+              conditions:
+                - evaluator:
+                    params:
+                      - 36
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last

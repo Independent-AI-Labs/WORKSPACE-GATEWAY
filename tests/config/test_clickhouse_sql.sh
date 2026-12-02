@@ -205,6 +205,33 @@ HAS_DURATION_RC=0
 HAS_DURATION=$(grep -c 'duration_ms.*UInt32' "$SQL_FILE" ) || { HAS_DURATION_RC=$?; HAS_DURATION="0"; }
 assert_eq "Has duration_ms UInt32 in usage_log" "true" "$(if [ "$HAS_DURATION" -ge 2 ]; then printf 'true'; else printf 'false'; fi)"
 
+HAS_BUFFERED_RC=0
+HAS_BUFFERED=$(grep -c 'buffered.*UInt8' "$SQL_FILE" ) || { HAS_BUFFERED_RC=$?; HAS_BUFFERED="0"; }
+assert_eq "Has buffered UInt8 in usage_log (CREATE + idempotent ALTER)" "true" "$(if [ "$HAS_BUFFERED" -ge 2 ]; then printf 'true'; else printf 'false'; fi)"
+
+HAS_PURPOSE_RC=0
+HAS_PURPOSE=$(grep -c 'purpose.*LowCardinality' "$SQL_FILE" ) || { HAS_PURPOSE_RC=$?; HAS_PURPOSE="0"; }
+assert_eq "Has purpose LowCardinality in request_log + usage_log (CREATE + idempotent ALTER)" "true" "$(if [ "$HAS_PURPOSE" -ge 4 ]; then printf 'true'; else printf 'false'; fi)"
+
+# Utility-purpose exclusion (2026-11-29): title-generator traffic is not
+# agent experience and fakes the retention label (a bot "returns" every
+# conversation). Deterministic body marker, same machinery as benchmark.
+UTIL_DIR="$REPO_ROOT/conf/sql/ops/backfill-utility-purpose"
+for f in affected-count update-request-log update-usage-log delete-signals verify; do
+    assert_eq "utility backfill $f.sql exists" "true" \
+        "$(if [ -f "$UTIL_DIR/$f.sql" ]; then printf 'true'; else printf 'false'; fi)"
+done
+UTIL_UP_RC=0
+    UTIL_UP="$(cat "$UTIL_DIR/update-request-log.sql")" || UTIL_UP_RC=$?
+assert_eq "utility backfill tags by the title-generator body marker" "true" \
+    "$(if printf '%s' "$UTIL_UP" | grep -qF "You are a title generator" && printf '%s' "$UTIL_UP" | grep -qF "purpose = 'utility'"; then printf 'true'; else printf 'false'; fi)"
+FETCH_WINDOW="$REPO_ROOT/conf/sql/ops/crunch-usefulness/fetch-window.sql"
+assert_eq "crunch fetch excludes utility purpose" "true" \
+    "$(if grep -qF "purpose NOT IN ('moderation', 'benchmark', 'utility')" "$FETCH_WINDOW"; then printf 'true'; else printf 'false'; fi)"
+REFIT_SH="$REPO_ROOT/res/scripts/refit-score.sh"
+assert_eq "refit converges utility tags before building facts" "true" \
+    "$(if grep -qF 'backfill/utility-purpose.sh" --apply' "$REFIT_SH"; then printf 'true'; else printf 'false'; fi)"
+
 HAS_TTFT_ALTER_RC=0
 HAS_TTFT_ALTER=$(grep -c 'ADD COLUMN IF NOT EXISTS ttft_content_ms' "$SQL_FILE" ) || { HAS_TTFT_ALTER_RC=$?; HAS_TTFT_ALTER="0"; }
 assert_eq "Has idempotent ALTER for ttft_content_ms column" "1" "$HAS_TTFT_ALTER"
@@ -278,10 +305,46 @@ RULE_RE_RC=0
 RULE_RE=$(grep -cF "extractAll(b.req_body, '[(]([a-z][a-z0-9-]+)[)] [(]2[0-9]{3}-[0-9]{2}-[0-9]{2}T')" "$CRUNCH" ) || { RULE_RE_RC=$?; RULE_RE="0"; }
 assert_eq "crunch extracts rule ids anchored before the ISO timestamp" "1" "$RULE_RE"
 
+# Trailing-window rejection scan (AUDIT-SCORING 2026-11-30): score ALL user
+# messages after the last assistant turn (grouped/chained), and count moderator
+# unfinished-work / answer-continuation verdicts as rejections. Operator-required
+# is excluded. Moderator verdicts stay out of the sentiment blob.
+TRAIL_RC=0
+TRAIL=$(grep -cF 'arraySlice(rev_msgs, 1, trail_n)' "$CRUNCH" ) || { TRAIL_RC=$?; TRAIL="0"; }
+assert_eq "crunch scores the trailing user-message window (reverse + slice)" "1" "$TRAIL"
+MOD_UNF_RC=0
+MOD_UNF=$(grep -cF "position(t, 'Automated Moderation: work appears unfinished') > 0" "$CRUNCH" ) || { MOD_UNF_RC=$?; MOD_UNF="0"; }
+assert_eq "crunch counts moderator unfinished-work verdicts" "1" "$MOD_UNF"
+MOD_ANS_RC=0
+MOD_ANS=$(grep -cF "position(t, 'Automated Moderation: answer the user') > 0" "$CRUNCH" ) || { MOD_ANS_RC=$?; MOD_ANS="0"; }
+assert_eq "crunch counts moderator answer-continuation verdicts" "1" "$MOD_ANS"
+MOD_OP_RC=0
+MOD_OP=$(grep -cF 'operator action required' "$CRUNCH" ) || { MOD_OP_RC=$?; MOD_OP="0"; }
+assert_eq "crunch excludes operator-required verdicts from rejections" "0" "$MOD_OP"
+MOD_EXCL_RC=0
+MOD_EXCL=$(grep -cF "arrayFilter(t -> position(t, 'Automated Moderation:') = 0, trail_texts)" "$CRUNCH" ) || { MOD_EXCL_RC=$?; MOD_EXCL="0"; }
+assert_eq "crunch excludes moderator verdicts from the sentiment blob" "1" "$MOD_EXCL"
+MOD_FIELD_RC=0
+MOD_FIELD=$(grep -c 'mod_rejections' "$CRUNCH" ) || { MOD_FIELD_RC=$?; MOD_FIELD="0"; }
+assert_eq "crunch fetch emits mod_rejections in both UNION branches" "true" "$(if [ "$MOD_FIELD" -ge 3 ]; then printf 'true'; else printf 'false'; fi)"
+MOD_BRANCH2_RC=0
+MOD_BRANCH2=$(grep -cF 'toUInt16(0) AS mod_rejections' "$CRUNCH" ) || { MOD_BRANCH2_RC=$?; MOD_BRANCH2="0"; }
+assert_eq "crunch unparseable branch zero-fills mod_rejections (10-field alignment)" "1" "$MOD_BRANCH2"
+CRUNCHER_LUA="$REPO_ROOT/res/scripts/usefulness/cruncher.lua"
+MOD_FOLD_RC=0
+MOD_FOLD=$(grep -cF 'r.signal_count = r.signal_count + mod_rej' "$CRUNCHER_LUA" ) || { MOD_FOLD_RC=$?; MOD_FOLD="0"; }
+assert_eq "cruncher folds mod_rejections into signal_count" "1" "$MOD_FOLD"
+SPLIT10_RC=0
+SPLIT10=$(grep -cF 'local function split10(line)' "$CRUNCHER_LUA" ) || { SPLIT10_RC=$?; SPLIT10="0"; }
+assert_eq "cruncher reads the 10-field input contract" "1" "$SPLIT10"
+RECRUNCH_RC=0
+RECRUNCH=$(grep -cF 'gw-recrunch-signals:' "$REPO_ROOT/Makefile" ) || { RECRUNCH_RC=$?; RECRUNCH="0"; }
+assert_eq "Makefile exposes gw-recrunch-signals (in-place re-crunch + facts rebuild)" "1" "$RECRUNCH"
+
 # URI scope must cover the Anthropic Messages API (/v1/messages), not just
 # the OpenAI-compatible surfaces: claude traffic on the native routes has no
 # /chat/completions or /responses substring and was invisible to the score
-# family before this (p40/p47 + p34/p42/p43 all INNER JOIN request_signals).
+# family before this (p40 + p34/p42/p43 all INNER JOIN request_signals; p51 reads facts).
 CRUNCH_HOURS="$REPO_ROOT/conf/sql/ops/crunch-usefulness/non-empty-hours.sql"
 URI_MSGS_RC=0
 URI_MSGS=$(grep -c "%/v1/messages%" "$CRUNCH" ) || { URI_MSGS_RC=$?; URI_MSGS="0"; }
@@ -289,6 +352,26 @@ assert_eq "crunch fetch URI scope covers Anthropic Messages" "true" "$(if [ "$UR
 URI_MSGS_HOURS_RC=0
 URI_MSGS_HOURS=$(grep -c "%/v1/messages%" "$CRUNCH_HOURS" ) || { URI_MSGS_HOURS_RC=$?; URI_MSGS_HOURS="0"; }
 assert_eq "crunch hour prequery URI scope covers Anthropic Messages" "true" "$(if [ "$URI_MSGS_HOURS" -ge 1 ]; then printf 'true'; else printf 'false'; fi)"
+
+# Block delete must be a lightweight row delete, not a synchronous
+# full-table mutation (AUDIT-GATEWAY-FULL-2026-11-29 section 2.1).
+CRUNCH_DELETE="$REPO_ROOT/conf/sql/ops/crunch-usefulness/delete-window.sql"
+LIGHT_DELETE_RC=0
+LIGHT_DELETE=$(grep -c 'FROM {{ DB }}.request_signals' "$CRUNCH_DELETE" ) || { LIGHT_DELETE_RC=$?; LIGHT_DELETE="0"; }
+LIGHT_DELETE_KW_RC=0
+LIGHT_DELETE_KW=$(grep -c '^DELETE' "$CRUNCH_DELETE" ) || { LIGHT_DELETE_KW_RC=$?; LIGHT_DELETE_KW="0"; }
+assert_eq "crunch block delete targets the request_signals span" "1" "$LIGHT_DELETE"
+assert_eq "crunch block delete is a lightweight row delete" "1" "$LIGHT_DELETE_KW"
+MUT_SYNC_RC=0
+MUT_SYNC=$(grep -c 'mutations_sync' "$CRUNCH_DELETE" ) || { MUT_SYNC_RC=$?; MUT_SYNC="0"; }
+assert_eq "crunch block delete has no mutations_sync wait" "0" "$MUT_SYNC"
+CRUNCH_SH="$REPO_ROOT/res/scripts/crunch-usefulness.sh"
+BLOCK_FETCH_RC=0
+BLOCK_FETCH=$(grep -cF 'ch_exec_file "$TMP_DIR/fetch.sql"' "$CRUNCH_SH" ) || { BLOCK_FETCH_RC=$?; BLOCK_FETCH="0"; }
+assert_eq "crunch fetches once per block via file streaming" "1" "$BLOCK_FETCH"
+BLOCK_LUA_RC=0
+BLOCK_LUA=$(grep -cF '< "$TMP_DIR/rows.tsv" > "$TMP_DIR/matched.tsv"' "$CRUNCH_SH" ) || { BLOCK_LUA_RC=$?; BLOCK_LUA="0"; }
+assert_eq "crunch runs one luajit exec per block from a file" "1" "$BLOCK_LUA"
 
 # ── system log hygiene (text_log reached 143 GiB / 7.4B rows) ─────────
 CH_LOG_XML="$REPO_ROOT/conf/clickhouse-disable-metric-logs.xml"
@@ -302,5 +385,34 @@ for table in metric_log asynchronous_metric_log text_log trace_log processors_pr
     HAS_TRUNCATE=$(grep -c "TRUNCATE[[:space:]]TABLE IF EXISTS system.${table};" "$SQL_FILE" ) || { HAS_TRUNCATE_RC=$?; HAS_TRUNCATE="0"; }
     assert_eq "init.sql self-heals system.${table}" "1" "$HAS_TRUNCATE"
 done
+
+# ── provider content-filter refusal signal (AUDIT-SCORING 2026-11-30) ──
+P50_SQL="$REPO_ROOT/conf/sql/grafana/queries/gateway-model-experience-p50-A.sql"
+P40_SQL="$REPO_ROOT/conf/sql/grafana/queries/gateway-model-experience-p40-A.sql"
+P51_SQL="$REPO_ROOT/conf/sql/grafana/queries/gateway-model-experience-p51-A.sql"
+FACTS_SQL="$REPO_ROOT/conf/sql/ops/build-session-facts/insert-facts.sql"
+RF_FACTS_RC=0
+RF_FACTS=$(grep -cF 'if(countIf(u.provider_refused = 1) > 0, 1, 0) AS refused' "$FACTS_SQL") || { RF_FACTS_RC=$?; RF_FACTS="0"; }
+assert_eq "facts flag a session refused when any request carried a provider refusal" "1" "$RF_FACTS"
+RF_INSERT_RC=0
+RF_INSERT=$(grep -cF 'refused, build_version)' "$FACTS_SQL") || { RF_INSERT_RC=$?; RF_INSERT="0"; }
+assert_eq "facts INSERT uses an explicit column list (refused before build_version)" "1" "$RF_INSERT"
+for f in "$P50_SQL" "$P40_SQL" "$P51_SQL"; do
+    RF_MEAN_RC=0
+    RF_MEAN=$(grep -cF '(rej_p + sw_p + ca_p + ab_p + rf_p) / 5 AS risk' "$f") || { RF_MEAN_RC=$?; RF_MEAN="0"; }
+    assert_eq "$(basename "$f"): quality risk is the mean of five EB rates" "1" "$RF_MEAN"
+    RF_SE_RC=0
+    RF_SE=$(grep -cF 'rf_p * (1 - rf_p) / (sessions_n + k_rf + 1)' "$f") || { RF_SE_RC=$?; RF_SE="0"; }
+    assert_eq "$(basename "$f"): risk CI carries the refusal variance over all sessions" "1" "$RF_SE"
+done
+RF_COL_RC=0
+RF_COL=$(grep -cF 'AS "Provider refusal rate (95% CI)"' "$P50_SQL") || { RF_COL_RC=$?; RF_COL="0"; }
+assert_eq "p50 exposes the provider refusal rate column" "1" "$RF_COL"
+RF_BACKFILL_RC=0
+RF_BACKFILL=$(grep -cF "ContentFilterError" "$REPO_ROOT/res/scripts/backfill/provider-refused.sh") || { RF_BACKFILL_RC=$?; RF_BACKFILL="0"; }
+assert_eq "backfill sources refusals from opencode ContentFilterError" "true" "$(if [ "$RF_BACKFILL" -ge 1 ]; then printf 'true'; else printf 'false'; fi)"
+RF_MIG_RC=0
+RF_MIG=$(grep -cF 'rf = ($19 == "ContentFilterError") ? 1 : 0' "$REPO_ROOT/res/scripts/migrate-opencode-stats.sh") || { RF_MIG_RC=$?; RF_MIG="0"; }
+assert_eq "migration maps ContentFilterError to provider_refused" "1" "$RF_MIG"
 
 summary

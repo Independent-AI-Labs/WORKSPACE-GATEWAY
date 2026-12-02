@@ -1,0 +1,19 @@
+[Unit]
+Description=WORKSPACE-GATEWAY provider-sync refresh + unpriced-traffic guard
+Documentation=file://{{ project_root }}/docs/specifications/SPEC-COST-CALC.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory={{ project_root }}
+ExecStart={{ project_root }}/res/scripts/sync-providers.sh
+EnvironmentFile={{ project_root }}/.env
+Environment=CLICKHOUSE_HOST=localhost
+Environment=CLICKHOUSE_PORT=8123
+# journald: rate-limit friendly tag
+SyslogIdentifier=gateway-provider-sync
+# NoNewPrivileges and PrivateTmp are intentionally absent: the host-exec
+# shell guard execs /bin/bash through its file capability, and both unit
+# settings made the guard refuse (exit 3) for the cruncher. A failing guard
+# exits nonzero and surfaces in the journal instead of billing at 0 without logging.

@@ -12,6 +12,11 @@ EnvironmentFile={{ project_root }}/.env
 Environment=CLICKHOUSE_HOST=localhost
 Environment=CLICKHOUSE_PORT=8123
 Environment=PODMAN_PATH={{ podman_path }}
+# Body scans must never freeze the host (AUDIT-PROVISIONING-2026-11-29):
+# idle CPU + I/O priority, spill files off the encrypted root.
+Nice=19
+IOSchedulingClass=idle
+Environment=TMPDIR=/mnt/ws-fast/tmp
 # journald: rate-limit friendly tag
 SyslogIdentifier=gateway-usefulness-crunch
 # NoNewPrivileges and PrivateTmp are intentionally absent: the host-exec

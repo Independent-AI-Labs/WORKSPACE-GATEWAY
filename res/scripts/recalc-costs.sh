@@ -24,7 +24,7 @@ set -euo pipefail
 # Usage:
 #   recalc-costs.sh [--apply] [--limit N|--all [--confirm-all]]
 #                   [--days N | --since 'YYYY-MM-DD hh:mm:ss']
-#                   [--source unknown,provider_override,models_dev] [--epsilon 1e-9]
+#                   [--model a,b] [--source unknown,provider_override,models_dev] [--epsilon 1e-9]
 #                   [--database llm_gateway] [--no-backup]
 #
 # Env: CH_OPS_USER/CH_OPS_PASSWORD (required), CLICKHOUSE_HOST/PORT,
@@ -66,6 +66,7 @@ CONFIRM_ALL=false
 DAYS=0
 SINCE=""
 SOURCES="unknown,provider_override,models_dev"
+MODELS=""
 EPSILON="1e-9"
 DO_BACKUP=true
 
@@ -78,6 +79,7 @@ while [[ $# -gt 0 ]]; do
     --days) DAYS="$2"; shift 2 ;;
     --since) SINCE="$2"; shift 2 ;;
     --source) SOURCES="$2"; shift 2 ;;
+    --model) MODELS="$2"; shift 2 ;;
     --epsilon) EPSILON="$2"; shift 2 ;;
     --database) DB="$2"; shift 2 ;;
     --no-backup) DO_BACKUP=false; shift ;;
@@ -190,6 +192,18 @@ if [ -z "$SOURCE_SQL" ]; then
   exit 2
 fi
 WHERE="cost_source IN ($SOURCE_SQL)"
+if [ -n "$MODELS" ]; then
+  MODEL_SQL=""
+  for m in ${MODELS//,/ }; do
+    [ -n "$m" ] || continue
+    MODEL_SQL="${MODEL_SQL:+$MODEL_SQL,}$(esc "$m")"
+  done
+  if [ -z "$MODEL_SQL" ]; then
+    echo "[recalc] ERROR: --model produced an empty list" >&2
+    exit 2
+  fi
+  WHERE="$WHERE AND model IN ($MODEL_SQL)"
+fi
 if [ -n "$SINCE" ]; then
   WHERE="$WHERE AND timestamp >= toDateTime64($(esc "$SINCE"), 3)"
 elif [ "$DAYS" -gt 0 ]; then

@@ -21,8 +21,15 @@ model_source:
   type: llamafile
   endpoint: "/llamafile/v1/models"
   model_metadata:
+    - id: "/zip/MiniCPM5-2B-FP8-Q8_0.gguf"
+      name: "MiniCPM5-2B-FP8"
+      limit:
+        context: 131072
+        output: 131072
+      tool_call: true
+      reasoning: false
     - id: "/zip/MiniCPM5-1B-Q8_0.gguf"
-      name: "MiniCPM5"
+      name: "MiniCPM5-1B"
       limit:
         context: 131072
         output: 131072
