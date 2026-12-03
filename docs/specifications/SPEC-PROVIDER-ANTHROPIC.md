@@ -93,8 +93,9 @@ Notes:
   `relay-zai-key` minus any auth assumptions.
 - `thinking-display` (`plugins/custom/thinking-display.lua`, priority
   2510, decision core `thinking_display_lib.lua`) restores readable
-  thinking summaries on this API-key route only (the coding-plan route
-  excludes it; see §2.2). Claude 4.7+ default `thinking.display` to
+  thinking summaries on both Anthropic routes (operator order 2026-12-03;
+  the coding-plan buffering trade is accepted, see §2.2). Claude 4.7+
+  default `thinking.display` to
   `"omitted"`, which streams an empty `thinking_delta` plus the
   signature. On `POST .../v1/messages` it sets `display` on an
   `adaptive`/`enabled` config that lacks it, and adds
@@ -115,13 +116,14 @@ Notes:
 
 A twin of `relay-anthropic` on its own prefix, so coding-plan (Claude
 Pro/Max subscription) traffic is attributable to a separate provider. It
-shares the upstream and no-auth contract; `id`, `uri`, the rewrite regex,
-and the absence of `thinking-display` differ. The subscription upstream
+shares the upstream, the no-auth contract and the `thinking-display`
+default; only `id`, `uri` and the rewrite regex differ. Operator order
+2026-12-03: summaries stay on this route. The subscription upstream
 buffers the whole response when `thinking.display: "summarized"` is
-requested (burst share ~3% -> ~90% at the thinking-display rollout,
-2026-11-27), which destroys streaming and its timing telemetry, so this
-route deliberately passes the client's thinking config through untouched
-(REQ FR-2.6).
+requested (burst share ~1% -> ~55% at the 2026-11-27 rollout, back to ~1%
+while the plugin was off), which costs streaming smoothness and timing
+telemetry; the operator accepts that trade, and the buffered flag keeps
+the telemetry honest (REQ FR-2.6).
 
 ```yaml
   - id: relay-anthropic-coding-plan
@@ -149,6 +151,7 @@ route deliberately passes the client's thinking config through untouched
                      max_req_body_bytes: 262144, max_resp_body_bytes: 1048576 }
       proxy-buffering: { disable: true }
       redact: { patterns_file: "/etc/apisix/redact-patterns.json" }
+      thinking-display: { display: "summarized" }
       sse-usage: { clickhouse_addr: "http://clickhouse:8123" }
 ```
 
@@ -326,6 +329,7 @@ by the wrapper. `GW_ROUTE=/anthropic` selects the API-key route instead.
 | Test | What |
 |------|------|
 | `tests/config/test_provider_oauth_routes.sh` (sourced by `test_apisix_yaml.sh`) | `relay-anthropic` and `relay-anthropic-coding-plan` present, each with NO auth plugin and path-only rewrite; NO `relay-anthropic-device` route; the api-key and coding-plan YAMLs follow the id contract (`api_key` / `passthrough`); the coding-plan YAML declares exactly one `client_oauth` method with no `route`; the old `workspace-gw-anthropic-passthrough` id is gone |
+| `tests/config/test_provider_oauth_routes.sh` (thinking-display assertions) | both Anthropic routes run `thinking-display: {display: summarized}` so summaries survive every apply/restart (operator order 2026-12-03) |
 | `tests/scripts/test_opencode_provider_login.sh` | `api_key` providers prompt and write auth.json; the coding-plan `client_oauth` block reports no gateway auth, registers its wrapper importing `workspace-gateway-anthropic-plan.ts`, bakes the provider id, and writes a config whose `baseURL` is the prefixed route; no regressions in the gateway-provider flow |
 | `res/opencode-plugin/workspace-gateway-anthropic-plan.test.ts` (via `make plugin-test`) | the wrapper re-keys the hook provider, redirects `auth.set` to the gateway id, and adds `beta=true` for the prefixed messages path |
 | `tests/scripts/test_opencode_anthropic_max.sh` | the installer adds the pinned community plugin spec idempotently, preserves unrelated plugin entries, and never writes `provider.anthropic` |

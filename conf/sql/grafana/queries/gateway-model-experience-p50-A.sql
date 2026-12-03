@@ -187,7 +187,7 @@ SELECT
     round(100 * m.ret_n / nullIf(m.sessions_n, 0), 1) AS "Repeat use % (context)",
     m.sessions_n AS sessions,
     m.turns_n AS turns,
-    round(m.fric_n / nullIf(m.turns_n, 0), 2) AS "Friction /100",
+    round(100 * m.fric_n / nullIf(m.turns_n, 0), 2) AS "Friction /100",
     multiIf(NOT m.ranked, 'unranked: <100 turns', m.tr_n = 0, 'no transitions', m.st_n < 30, 'few streams', 'ok') AS evidence
 FROM qc AS m
 LEFT JOIN t ON m.model = t.model

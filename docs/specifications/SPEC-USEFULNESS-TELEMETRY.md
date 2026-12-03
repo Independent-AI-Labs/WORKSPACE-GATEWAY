@@ -626,14 +626,47 @@ The v1 goalpost family (§6.1-6.2) is retired from the serving path. Operator
 order 2026-11-29: the meme tier list (p51) leads the dashboard and replaced
 the p47 score cards outright; the methodology intro stays above the lanes.
 p51 renders S..F rows from the quality-risk CI-overlap tiers (§6.4); chips
-are uniform fixed size (168×112) with a 40px provider icon above a
+are uniform fixed size (168×134) with a 40px provider icon above a
 human-readable model name (explicit id→name map, e.g. `claude-opus-5-5` →
 `Claude Opus 5.5`) and the risk %; hovering a chip flips up the CSS-only
-popover transplanted from the old cards: four rates ± 95% CI, friction,
-repeat-use, sessions/turns. p40 remains the same risk as a zero-based
-bargauge (thresholds 2/8). Unranked small samples appear only in the p50
-table. The former p41 scorecard table and the p47 cards were removed
-(2026-09-19 / 2026-11-29).
+popover transplanted from the old cards: five rates ± 95% CI, effective
+token pricing, friction, repeat-use, sessions/turns. p40 remains the same
+risk as a zero-based bargauge (thresholds 2/8). Unranked small samples
+appear only in the p50 table. The former p41 scorecard table and the p47
+cards were removed (2026-09-19 / 2026-11-29).
+
+The collapsible intro above the lanes (`gw-intro`, open state persisted in
+the URL by `afterRender`) is the operator-facing definition of the
+construct, not a summary. It must state that quality risk is the mean of
+**five** problem rates and give each rate's numerator **and** denominator:
+
+| Rate | Numerator | Denominator |
+| --- | --- | --- |
+| User & Moderator Pushback | follow-up turns with a rejection signal (`signal_count > 0`) | all follow-up turns (history already holds an assistant reply) |
+| User Switched | turns followed by a different model (`switch_away`) | turns followed by any model in the session (`transitions`) |
+| User Cancels | client-stopped streams (`aborted = 1`) | all streams |
+| Provider aborts | provider-dropped streams (`aborted = 2`) | all streams |
+| Provider refusals (whole session) | sessions with ≥1 content-filter refusal | all sessions |
+
+It also states the 100-turn rank gate, the empirical-Bayes shrinkage
+formula, the CI-overlap tier rule (1 + number of ranked models whose whole
+CI sits below this model's lower bound, S..F, empty tiers kept), the
+context-only rows, the price-normalise switch and the traffic scope.
+`Friction /100 reqs` is **events per 100 requests**
+(`100 × (guard_blocks + user_rejections + rule_denials) / turns`, p50 and
+p51 alike); it can exceed 100 because one request may carry several
+markers. It is a lower bound and never enters the score.
+
+The popover is placed by `afterRender` (global singleton
+`window.__gwTierPopBound`): on `pointerover` it measures the chip and the
+intersection of every clipping ancestor (Grafana's `overflow: hidden`
+panel container plus the scroll viewport), clamps the popover inside that
+safe rect and keeps it adjacent to its chip: 6px below by default, 6px
+above when the bottom is tight, never covering the chip itself;
+`max-height: calc(100vh - 24px)` keeps it on screen. The five problem-rate
+rows carry `tl-pop-rate` (teal `#70c1b3` label and value on a 10% tint,
+blue `#247ba0` in the light theme) so they read apart from the muted
+context rows, with a hairline between the two blocks.
 
 ### 6.4 Score v2: EB quality risk (p50, AUDIT-SCORING-2026-11-29, corrected)
 
@@ -642,6 +675,12 @@ goalposts and neutral factors with empirical-Bayes behavioral rates:
 
 - **Facts**: `session_model_facts` (migration 000020), built by
   `make gw-build-session-facts` (shadow + atomic EXCHANGE, idempotent).
+  Rebuilt nightly by `gateway-usefulness-crunch.service` (`ExecStartPost`,
+  operator order 2026-12-04) right after the `--days 1` signal crunch, so
+  the tier list and quality-risk panels reflect yesterday's traffic; the
+  weekly `gateway-score-refit.timer` still converges purpose tags and
+  refits. The EB rates and CI-overlap tiers themselves are computed live
+  in the p50/p51 SQL on every dashboard refresh.
   Grain session × model; turns, follow-up/rejection counts, friction,
   stream cancel/abort counts, per-transition switch inputs
   (`transitions`, `switch_away`), right-censoring (`censored`, 24 h),
@@ -890,6 +929,8 @@ All wired into `tests/run_all.sh` stages and gated by `make check`.
 
 | Monotonic tiers + sanitize-safe toggle + provider line + flash-1017 price (2026-12-01) | Implemented | operator review: (1) overlap tiers inverted risk (DeepSeek V4 Flash 6.35% in B while V4.1 Flash 5.84% in D) because wide low-sample CIs hide among better models; tiers now take a running max of the raw overlap tier in risk order (p50/p51, both raw and price-normalised), guaranteeing monotonicity; both flashes land in D. (2) Grafana sanitizer strips `<input>`, so the Normalise-for-price checkbox rendered as a bare label; replaced with sanitize-safe anchor `:target` toggle (checkbox-look via `::before`). (3) chip gains a centered thin provider line between name and risk %. (4) deepseek-v4.1-flash-1017 was unpriced ($0, absent from models.dev); alibaba-token-plan passthrough `pricing.overrides` now bills both flash snapshots at the published models.dev deepseek flash list (0.15/0.6/0.003), same as the qwen4-max subscription convention; `recalc-costs.sh` gains `--model` (Makefile `MODEL=`) and 66,145 rows were revalued (backup verified, audited, converges to 0). Tests + §6.4 updated |
 | Price badge integrity - never present wrong data (2026-12-01) | Implemented | operator review: Kimi K3.1 Pro badge read $0.562 (real $6 mean / $10 out) and Qwen3.8 Max read $0 (real $4 / $6) because the p51 effective rate blended zero-cost `cost_source=unknown` rows (Kimi 154/205 rows = 79.7% of output tokens; Qwen 4/5). Fixes: (1) `qwen3.8-max` added to alibaba-token-plan passthrough `pricing.overrides` (2/6/0.25/2.5, models.dev alibaba list); catalog synced; `gw-recalc-costs SOURCE=unknown` revalued Kimi (154) + Qwen (4), backups verified, audited, converge to 0 unknown. (2) p51 `prc` now filters `cost_source != 'unknown'` so a future new model can never dilute the badge; the badge renders empty and the hover token-pricing row renders `n/a` when a model has no priced data (never a wrong $0); the price-normalised tier falls back to the fleet mean price for unpriced models. (3) `verify-pricing` guard broadened from anthropic/alibaba-only to **all** providers (free/local `big-pickle`/`beam-free`/`minicpm*` and moderation/benchmark/utility purpose excluded), closing the forward-fill gap that let Kimi's opencode-provider unknown rows slip past the hourly check (SPEC-COST-CALC §6.2). Live: Kimi $6/$10, Qwen $4/$6, guard 0. Tests: p51 prc-integrity assertion + guard-breadth assertions; make test 8/8 |
+| Tier-list popover clipping, rate coloring, friction scale, intro definitions (2026-12-03) | Implemented | operator review: (1) single-chip rows matched both the first-child and last-child popover anchors, the last-child rule won and pushed the card left of the panel `overflow: hidden` container (Kimi K3.1 Pro cut in half), while bottom rows overflowed the scroll viewport; both edge rules removed and `afterRender` now clamps the popover into the intersection of all clipping ancestors, flipping up when needed. (2) The five problem-rate rows are tinted and colored apart from the context rows (`tl-pop-rate`, both themes). (3) `Friction /100` was computed per turn while labelled per 100 requests; p50/p51 now multiply by 100 (live: Opus 7.51, GLM 486.94). (4) The intro and panel description now define all five rates with numerator and denominator, the 100-turn gate, shrinkage, tier rule, context rows and scope. Tests: config assertions plus a Playwright hover-geometry check over every chip (10/10 unclipped) |
+| Nightly session-facts rebuild (2026-12-04) | Implemented | operator order: the tier list read `session_model_facts`, which only the weekly refit timer rebuilt (last 11-29), so the cards lagged up to 7 days. `gateway-usefulness-crunch.service` now runs `build-session-facts.sh` as `ExecStartPost` after the nightly `--days 1` crunch; the weekly refit keeps purpose convergence. Test asserts the ExecStartPost; timers reinstalled; facts refreshed once via `make gw-refit-score` |
 
 ## 11. References (research grounding, 2026-09-16)
 

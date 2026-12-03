@@ -645,9 +645,9 @@ routes:
     # Twin of relay-anthropic on its own prefix (REQ-PROVIDER-ANTHROPIC
     # FR-1.4/FR-2.5) so coding-plan (Claude Pro/Max subscription) traffic is
     # attributed to a separate provider id; no credential, no auth plugin.
-    # Deliberately WITHOUT thinking-display: the subscription upstream
-    # buffers the whole response when display=summarized is requested
-    # (FR-2.6), which destroys streaming and its timing telemetry.
+    # Runs thinking-display like relay-anthropic (operator order 2026-12-03):
+    # the subscription upstream buffers summarized responses, which the
+    # operator accepts in exchange for visible thinking summaries (FR-2.6).
     uri: /anthropic-coding-plan/*
     upstream:
       type: roundrobin
@@ -687,6 +687,11 @@ routes:
         disable: true
       redact:
         patterns_file: "/etc/apisix/redact-patterns.json"
+      #Operator order 2026-12-03: summaries on the subscription path too.
+      #display=summarized makes the upstream buffer (burst ~1% -> ~55%);
+      #the operator accepts that trade for readable thinking (FR-2.6).
+      thinking-display:
+        display: "summarized"
       sse-usage:
         clickhouse_addr: "http://clickhouse:8123"
         clickhouse_user: "apisix_rw"

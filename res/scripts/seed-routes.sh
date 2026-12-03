@@ -114,7 +114,7 @@ print(f'Found {len(routes)} route(s) and {len(plugin_metadata)} plugin_metadata 
 
 # Fail before mutating etcd when APISIX has not loaded the custom plugins
 # that route definitions require. HTTP readiness alone is not sufficient.
-REQUIRED_PLUGIN_RE='^(key-resolver|key-meta|provider-oauth|provider-sync|redact|sse-usage)$'
+REQUIRED_PLUGIN_RE='^(key-resolver|key-meta|provider-oauth|provider-sync|redact|thinking-display|sse-usage)$'
 export REQUIRED_PLUGIN_RE
 required_plugins="$(jq -r '[.[] | .plugins // {} | keys[]] | unique | map(select(test(env.REQUIRED_PLUGIN_RE))) | join(" ")' "$TMPD/routes.json")"
 

@@ -350,4 +350,12 @@ are DONE. Execution record:**
   MANIFEST permission denied) on startup.
 - **DEFERRED:** opencode store relocation off LUKS root.
 
-Nothing is committed to git.
+- 2026-12-03: Claude thinking summaries restored on the subscription path.
+  The coding-plan route had no `thinking-display` in the repo, so any live
+  patch was wiped by the next apply/restart. Operator order: run
+  `thinking-display: {display: summarized}` on `relay-anthropic-coding-plan`
+  too, accepting the upstream buffering trade (burst ~1% -> ~55% measured
+  at the 2026-11-27 rollout). Landed in `conf/apisix.yaml.j2` + rendered
+  `conf/apisix.yaml`, seeded live, REQ FR-2.6 / SPEC 2.2 and the route test
+  updated; `seed-routes.sh` now also verifies the thinking-display plugin
+  is loaded. make test 8/8.

@@ -89,7 +89,7 @@ assert_eq "relay-anthropic-coding-plan: forces identity encoding" "identity" "$A
 ANTCP_HAS_SSE=$(echo "$ANTCP_ROUTE" | jq '.plugins | has("sse-usage")')
 assert_eq "relay-anthropic-coding-plan: sse-usage plugin present" "true" "$ANTCP_HAS_SSE"
 ANTCP_THINKING=$(echo "$ANTCP_ROUTE" | jq -r '.plugins["thinking-display"].display // "absent"')
-assert_eq "relay-anthropic-coding-plan: NO thinking-display (subscription upstream buffers summarized responses)" "absent" "$ANTCP_THINKING"
+assert_eq "relay-anthropic-coding-plan: thinking-display restores summaries (operator order 2026-12-03)" "summarized" "$ANTCP_THINKING"
 
 # --- anthropic provider YAMLs follow the naming contract ---
 ANT_YAML=$(yaml_to_json "$REPO_ROOT/conf/providers/workspace-gw-anthropic-api-key.yaml")

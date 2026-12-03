@@ -516,4 +516,16 @@ transition, not every participant.
   Tests: lineFit logo/2-line cases, p8 human/prov + treemap assertions, T4 column
   count 8->10, Q8 read widened. Live: rendered p8 returns DeepSeek V4.1 Flash /
   Claude Opus 5.5 / Kimi K3.1 Pro + prov; Grafana serves the new module.js (200).
+- 2026-12-03: tier-list card clipping + rate coloring + friction scale. Single-chip
+  rows matched both popover edge anchors; the last-child rule won and pushed the
+  card left of the panel overflow:hidden box (Kimi K3.1 Pro cut in half), and
+  bottom rows overflowed the scroll viewport. Edge rules removed; afterRender
+  clamps the popover into the intersection of all clipping ancestors and keeps it
+  adjacent to its chip (6px below, or 6px above when the bottom is tight; never
+  covering the chip). Playwright: 10/10 chips unclipped and adjacent. The five
+  problem-rate rows are
+  now tinted/colored apart from context rows (tl-pop-rate, both themes). Friction
+  /100 was per turn while labelled per 100 requests; p50/p51 now x100 (live Opus
+  7.51, GLM 486.94). Intro + panel description rewritten to define all five rates
+  with numerator/denominator, gate, shrinkage, tier rule, context and scope.
   make test 8/8.

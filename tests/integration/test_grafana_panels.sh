@@ -53,11 +53,20 @@ echo "  Grafana URL: $GRAFANA_URL"
 echo "  Node:        $NODE_BIN ($($NODE_BIN --version))"
 echo ""
 
+rc=0
 if "$NODE_BIN" "$SCRIPT_DIR/grafana_panel_check.js" --url "$GRAFANA_URL"; then
     echo "[PASS] grafana_panel_check"
-    exit 0
 else
     status=$?
     echo "[FAIL] grafana_panel_check (status=$status)"
-    exit "$status"
+    rc=$status
 fi
+
+if "$NODE_BIN" "$SCRIPT_DIR/grafana_tierlist_hover.js"; then
+    echo "[PASS] grafana_tierlist_hover"
+else
+    status=$?
+    echo "[FAIL] grafana_tierlist_hover (status=$status)"
+    rc=$status
+fi
+exit "$rc"

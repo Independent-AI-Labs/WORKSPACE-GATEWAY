@@ -1,5 +1,5 @@
 [Unit]
-Description=WORKSPACE-GATEWAY usefulness telemetry cruncher (request_signals)
+Description=WORKSPACE-GATEWAY usefulness telemetry cruncher (request_signals + session facts)
 Documentation=file://{{ project_root }}/docs/specifications/SPEC-USEFULNESS-TELEMETRY.md
 After=network-online.target
 Wants=network-online.target
@@ -8,6 +8,9 @@ Wants=network-online.target
 Type=oneshot
 WorkingDirectory={{ project_root }}
 ExecStart={{ project_root }}/res/scripts/crunch-usefulness.sh --days 1
+# Tier list / quality risk read session_model_facts; rebuild it nightly so the
+# dashboard reflects yesterday's traffic (operator order 2026-12-04).
+ExecStartPost={{ project_root }}/res/scripts/build-session-facts.sh
 EnvironmentFile={{ project_root }}/.env
 Environment=CLICKHOUSE_HOST=localhost
 Environment=CLICKHOUSE_PORT=8123

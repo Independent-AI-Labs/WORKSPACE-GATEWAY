@@ -97,6 +97,7 @@ CRUNCH_UNIT="$TEMPLATES/gateway-usefulness-crunch.service.j2"
 assert_eq "crunch unit runs at Nice=19" "true" "$(has_in 'Nice=19' "$CRUNCH_UNIT")"
 assert_eq "crunch unit uses idle I/O scheduling" "true" "$(has_in 'IOSchedulingClass=idle' "$CRUNCH_UNIT")"
 assert_eq "crunch unit spills to ws-fast tmp" "true" "$(has_in 'Environment=TMPDIR=/mnt/ws-fast/tmp' "$CRUNCH_UNIT")"
+assert_eq "crunch unit rebuilds session facts nightly (tier list stays current)" "true" "$(has_in 'ExecStartPost={{ project_root }}/res/scripts/build-session-facts.sh' "$CRUNCH_UNIT")"
 assert_eq "healthcheck timer cadence is 5 minutes" "true" \
     "$(has_in 'OnCalendar=\*:0/5' "$TEMPLATES/gateway-compose-healthcheck.timer.j2")"
 
