@@ -207,7 +207,7 @@ GROUP BY time ORDER BY time
 One bar per day for the whole filtered range. The selected models and keys are
 **additive**: each bar is that day's total spend across everything filtered in,
 so the sum over the range equals total spend. Bars (`drawStyle: bars`), legend
-table with `sum` on the **right**, tooltip `all`. A second series (refId B)
+table with `sum` **below the plot**, tooltip `all`. A second series (refId B)
 superposes daily `total_tokens` as a line on the **right** axis (`unit: short`,
 Grafana-abbreviated), cost stays on the left (`currencyUSD`); the token series
 sums to the range total exactly (Q7b).

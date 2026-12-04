@@ -109,7 +109,7 @@ assert_eq "$LABEL: p15 carries cost + token series (A,B)" "A,B," "$P15_REFS"
 P15_TOK=$(jq '[[.panels[]|select(.id==15)][0].targets[].rawSql|select(.!=null)|select(test("sum\\(total_tokens\\)"))]|length>0' "$F")
 assert_eq "$LABEL: p15 token series sums total_tokens" "true" "$P15_TOK"
 P15_LEGEND=$(jq -r '[.panels[]|select(.id==15)][0].options.legend.placement' "$F")
-assert_eq "$LABEL: p15 legend sits on the right" "right" "$P15_LEGEND"
+assert_eq "$LABEL: p15 legend sits below the plot" "bottom" "$P15_LEGEND"
 P15_TOKAXIS=$(jq -r '[.panels[]|select(.id==15)][0].fieldConfig.overrides[]|select(.matcher.options=="Tokens")|.properties[]|select(.id=="custom.axisPlacement")|.value' "$F")
 assert_eq "$LABEL: p15 tokens use the right axis (superposition)" "right" "$P15_TOKAXIS"
 P15_TOKUNIT=$(jq -r '[.panels[]|select(.id==15)][0].fieldConfig.overrides[]|select(.matcher.options=="Tokens")|.properties[]|select(.id=="unit")|.value' "$F")
