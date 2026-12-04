@@ -58,7 +58,7 @@ const dashboards = [
       { id: 8,  title: 'Model Distribution',               type: 'gateway-treemap', checks: [
         { kind: 'text_count_gt', value: 1 },
       ]},
-      { id: 15, title: 'Cost Over Time',                   type: 'timeseries',  checks: [] },
+      { id: 15, title: 'Cost & Tokens Over Time',      type: 'timeseries',  checks: [] },
     ],
   },
   {

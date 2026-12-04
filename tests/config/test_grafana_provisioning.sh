@@ -338,10 +338,10 @@ assert_eq "p3 has 5 categories (Total + Input + Cached + Output + Reasoning)" "5
 P3_OVERRIDES=$(jq '[.panels[] | select(.id == 3)][0].fieldConfig.overrides | length' "$COST_USAGE_FILE")
 assert_eq "p3 has 8 field overrides (4 categories + Total + 3 averages)" "8" "$P3_OVERRIDES"
 
-# ── p15 Cost Over Time by Model (in cost-usage) ───────────────────────
+# ── p15 Cost & Tokens Over Time (in cost-usage) ───────────────────────
 
 P15_TITLE=$(jq -r '[.panels[] | select(.id == 15)][0].title' "$COST_USAGE_FILE")
-assert_eq "p15 title is Cost Over Time" "Cost Over Time" "$P15_TITLE"
+assert_eq "p15 title is Cost & Tokens Over Time" "Cost & Tokens Over Time" "$P15_TITLE"
 
 P15_TYPE=$(jq -r '[.panels[] | select(.id == 15)][0].type' "$COST_USAGE_FILE")
 assert_eq "p15 is a timeseries" "timeseries" "$P15_TYPE"

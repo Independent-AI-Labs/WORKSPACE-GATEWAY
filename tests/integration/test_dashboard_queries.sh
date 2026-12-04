@@ -316,7 +316,8 @@ P15T_SQL=$(sql_render tests/dashboard-queries/sum-cost-usage.sql "FROM_TS=$FROM_
 P15T=$(exec_ch_raw "$P15T_SQL" | sed -n '1p'); P15T=${P15T:-0}
 P7DIFF=$(awk "BEGIN{d=$P15S-$P15T; if(d<0)d=-d; print d}"); P7TOL=$(printf '%s' "$P15" | awk 'END{print (NR+1)*0.005+0.01}')
 awk "BEGIN{exit !($P7DIFF < $P7TOL)}" && rp "Q7: cost_sum($P15S)~=total($P15T) diff=$P7DIFF tol=$P7TOL" || rf "Q7: cost_sum($P15S)!=total($P15T) diff=$P7DIFF tol=$P7TOL"
-echo ""
+P15BS=$(exec_ch 15 B | grep '.' | awk -F'\t' '{s+=$2} END{print s+0}')
+P15BT=$(exec_ch_raw "$(sql_render tests/dashboard-queries/sum-tokens-usage.sql "FROM_TS=$FROM_TS" "TO_TS=$TO_TS" "KEYS=$CH_KEY_LIST" "MODELS=$CH_MODEL_LIST")" | sed -n '1p'); [ "$P15BS" = "${P15BT:-0}" ] && rp "Q7b: token_sum($P15BS)=total(${P15BT:-0})" || rf "Q7b: token_sum($P15BS)!=total(${P15BT:-0})"
 
 # =====================================================================
 # Q8: p8 model treemap: one row per model (token volume, spend); the

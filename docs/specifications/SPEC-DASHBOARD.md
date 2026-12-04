@@ -183,11 +183,20 @@ a color. Panel contract (FR-7.4):
 post-override display names, which no longer contain "Tokens"/"Cost"; string
 fields only render with `textMode: value_and_name`.
 
-### Panel 15: Cost Over Time (timeseries, CH, grid x:0 y:12 w:24 h:8)
+### Panel 15: Cost & Tokens Over Time (timeseries, CH, grid x:0 y:12 w:24 h:8)
 
 ```sql
+-- A: cost bars (left axis)
 SELECT toStartOfDay(timestamp) as time,
        round(sum(cost), 2) as "Cost ($)"
+FROM llm_gateway.usage_log
+WHERE $__timeFilter(timestamp)
+  AND coalesce(nullIf(key_id,''), nullIf(api_key_id,''), 'unknown') IN (${api_key:singlequote})
+  AND model IN (${model:singlequote})
+GROUP BY time ORDER BY time
+-- B: token line (right axis), same buckets and filters
+SELECT toStartOfDay(timestamp) as time,
+       toInt64(sum(total_tokens)) as "Tokens"
 FROM llm_gateway.usage_log
 WHERE $__timeFilter(timestamp)
   AND coalesce(nullIf(key_id,''), nullIf(api_key_id,''), 'unknown') IN (${api_key:singlequote})
@@ -198,7 +207,10 @@ GROUP BY time ORDER BY time
 One bar per day for the whole filtered range. The selected models and keys are
 **additive**: each bar is that day's total spend across everything filtered in,
 so the sum over the range equals total spend. Bars (`drawStyle: bars`), legend
-table with `sum`, tooltip `single`.
+table with `sum` on the **right**, tooltip `all`. A second series (refId B)
+superposes daily `total_tokens` as a line on the **right** axis (`unit: short`,
+Grafana-abbreviated), cost stays on the left (`currencyUSD`); the token series
+sums to the range total exactly (Q7b).
 
 ### Panel 8: Model Distribution (treemap, CH, grid x:12 y:0 w:12 h:12)
 

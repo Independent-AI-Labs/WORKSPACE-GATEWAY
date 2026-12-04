@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Structure tests for Dashboard 1: Gateway Cost & Usage
 # (conf/grafana/dashboards/gateway-cost-usage.json)
-# Panels: p3 Token Usage by Category, p15 Cost Over Time, p8 Model Distribution,
+# Panels: p3 Token Usage by Category, p15 Cost & Tokens Over Time, p8 Model Distribution,
 #         p46 Provider Breakdown pie
 
 _SELF="${BASH_SOURCE[0]}"
@@ -95,15 +95,27 @@ DUP_MATCHERS=$(jq -r '
 ' "$F")
 assert_eq "$LABEL S5: no stat panel has duplicate override matchers" "0" "$DUP_MATCHERS"
 
-# p15: title, timeseries, sums cost, filters by api_key
+# p15: title, timeseries, sums cost + tokens, filters by api_key
 P15_TITLE=$(jq -r '[.panels[]|select(.id==15)][0].title' "$F")
-assert_eq "$LABEL: p15 title is Cost Over Time" "Cost Over Time" "$P15_TITLE"
+assert_eq "$LABEL: p15 title is Cost & Tokens Over Time" "Cost & Tokens Over Time" "$P15_TITLE"
 P15_TYPE=$(jq -r '[.panels[]|select(.id==15)][0].type' "$F")
 assert_eq "$LABEL: p15 is timeseries" "timeseries" "$P15_TYPE"
 P15_COST=$(jq '[[.panels[]|select(.id==15)][0].targets[].rawSql|select(.!=null)|select(test("sum\\(cost\\)"))]|length>0' "$F")
 assert_eq "$LABEL: p15 query sums cost" "true" "$P15_COST"
 P15_APIKEY=$(jq '[[.panels[]|select(.id==15)][0].targets[].rawSql|select(.!=null)|select(test("\\$\\{api_key:singlequote\\}"))]|length>0' "$F")
 assert_eq "$LABEL: p15 filters by \${api_key:singlequote}" "true" "$P15_APIKEY"
+P15_REFS=$(jq -r '[.panels[]|select(.id==15)][0].targets[].refId' "$F" | tr '\n' ',')
+assert_eq "$LABEL: p15 carries cost + token series (A,B)" "A,B," "$P15_REFS"
+P15_TOK=$(jq '[[.panels[]|select(.id==15)][0].targets[].rawSql|select(.!=null)|select(test("sum\\(total_tokens\\)"))]|length>0' "$F")
+assert_eq "$LABEL: p15 token series sums total_tokens" "true" "$P15_TOK"
+P15_LEGEND=$(jq -r '[.panels[]|select(.id==15)][0].options.legend.placement' "$F")
+assert_eq "$LABEL: p15 legend sits on the right" "right" "$P15_LEGEND"
+P15_TOKAXIS=$(jq -r '[.panels[]|select(.id==15)][0].fieldConfig.overrides[]|select(.matcher.options=="Tokens")|.properties[]|select(.id=="custom.axisPlacement")|.value' "$F")
+assert_eq "$LABEL: p15 tokens use the right axis (superposition)" "right" "$P15_TOKAXIS"
+P15_TOKUNIT=$(jq -r '[.panels[]|select(.id==15)][0].fieldConfig.overrides[]|select(.matcher.options=="Tokens")|.properties[]|select(.id=="unit")|.value' "$F")
+assert_eq "$LABEL: p15 tokens abbreviate via Grafana short unit" "short" "$P15_TOKUNIT"
+P15_COSTAXIS=$(jq -r '[.panels[]|select(.id==15)][0].fieldConfig.overrides[]|select(.matcher.options=="Cost ($)")|.properties[]|select(.id=="custom.axisPlacement")|.value' "$F")
+assert_eq "$LABEL: p15 cost keeps the left axis" "left" "$P15_COSTAXIS"
 
 # p8: treemap of model token volume (colorless; spend in the tooltip), drawn
 # by the in-repo gateway-treemap plugin with min/max tile-area constraints.

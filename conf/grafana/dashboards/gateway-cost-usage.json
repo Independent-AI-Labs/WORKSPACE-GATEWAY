@@ -110,13 +110,13 @@
           {
             "matcher": {
               "id": "byName",
-                "options": "Total"
+              "options": "Total"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Total"
               },
-              "properties": [
-                {
-                  "id": "displayName",
-                  "value": "Total"
-                },
               {
                 "id": "color",
                 "value": {
@@ -148,40 +148,40 @@
           {
             "matcher": {
               "id": "byName",
-                "options": "Cached Tokens"
+              "options": "Cached Tokens"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Cached"
               },
-              "properties": [
-                {
-                  "id": "displayName",
-                  "value": "Cached"
-                },
-                {
-                  "id": "color",
-                  "value": {
-                    "fixedColor": "#70c1b3",
-                    "mode": "fixed"
-                  }
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#70c1b3",
+                  "mode": "fixed"
                 }
-              ]
+              }
+            ]
           },
           {
             "matcher": {
               "id": "byName",
-                "options": "Output Tokens"
+              "options": "Output Tokens"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Output (non-reasoning)"
               },
-              "properties": [
-                {
-                  "id": "displayName",
-                  "value": "Output (non-reasoning)"
-                },
-                {
-                  "id": "color",
-                  "value": {
-                    "fixedColor": "#a5d0a8",
-                    "mode": "fixed"
-                  }
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#a5d0a8",
+                  "mode": "fixed"
                 }
-              ]
+              }
+            ]
           },
           {
             "matcher": {
@@ -191,15 +191,15 @@
             "properties": [
               {
                 "id": "displayName",
-                  "value": "Reasoning"
-                },
-                {
-                  "id": "color",
-                  "value": {
-                    "fixedColor": "#ffe066",
-                    "mode": "fixed"
-                  }
+                "value": "Reasoning"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "#ffe066",
+                  "mode": "fixed"
                 }
+              }
             ]
           },
           {
@@ -271,7 +271,7 @@
     },
     {
       "id": 15,
-      "title": "Cost Over Time",
+      "title": "Cost & Tokens Over Time",
       "type": "timeseries",
       "datasource": {
         "uid": "clickhouse",
@@ -290,6 +290,13 @@
           "format": "timeseries",
           "timeColumn": "time",
           "rawSql": "{{sql:grafana/queries/gateway-cost-usage-p15-A.sql}}"
+        },
+        {
+          "queryType": "timeseries",
+          "refId": "B",
+          "format": "timeseries",
+          "timeColumn": "time",
+          "rawSql": "{{sql:grafana/queries/gateway-cost-usage-p15-B.sql}}"
         }
       ],
       "fieldConfig": {
@@ -312,19 +319,117 @@
           },
           "decimals": 2
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Cost ($)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "currencyUSD"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#a5d0a8"
+                }
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "left"
+              },
+              {
+                "id": "custom.drawStyle",
+                "value": "bars"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 80
+              },
+              {
+                "id": "custom.barAlignment",
+                "value": 0
+              },
+              {
+                "id": "custom.stacking",
+                "value": {
+                  "mode": "none",
+                  "group": "A"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tokens"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#ffe066"
+                }
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "tokens"
+              },
+              {
+                "id": "custom.drawStyle",
+                "value": "line"
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "never"
+              },
+              {
+                "id": "custom.spanNulls",
+                "value": true
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
           "displayMode": "table",
-          "placement": "bottom",
+          "placement": "right",
           "calcs": [
             "sum"
           ]
         },
         "tooltip": {
-          "mode": "single",
-          "sort": "none"
+          "mode": "all",
+          "sort": "desc"
         }
       },
       "description": "Billed spend per day over the selected range. Each bar is the total spend for that day across the selected models and keys. Includes migrated history."
