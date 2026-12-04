@@ -649,8 +649,9 @@ construct, not a summary. It must state that quality risk is the mean of
 | Provider refusals (whole session) | sessions with ≥1 content-filter refusal | all sessions |
 
 It also states the 100-turn rank gate, the empirical-Bayes shrinkage
-formula, the CI-overlap tier rule (1 + number of ranked models whose whole
-CI sits below this model's lower bound, S..F, empty tiers kept), the
+formula, the tier rule (1 + number of ranked models that beat it: whole
+CI below this model's lower bound, or this model's mean risk above their
+whole CI; S..F, empty tiers kept), the
 context-only rows, the price-normalise switch and the traffic scope.
 `Friction /100 reqs` is **events per 100 requests**
 (`100 × (guard_blocks + user_rejections + rule_denials) / turns`, p50 and
@@ -725,11 +726,15 @@ goalposts and neutral factors with empirical-Bayes behavioral rates:
   (conservative for lower-is-better), ranked models first. **Evidence
   gate**: ranked rows need `turns >= 100` (valid agent turns); the
   rest display unranked (tier 0, flagged) at the bottom. **Tiers by
-  interval overlap** among ranked models (`raw = 1 + #{models whose CI
-  upper bound < this lower bound}`), then a **running max in risk order**
+  interval overlap plus mean plausibility** among ranked models
+  (`raw = 1 + #{models b : b.hi < a.lo OR a.risk > b.hi}`): a model is
+  beaten by another whose whole CI sits below its lower bound, or whose
+  whole CI sits below its own mean risk. The second clause (operator
+  order 2026-12-04) stops a wide low-sample CI from claiming a top tier
+  on overlap alone (Kimi K3.1 Pro 4.45% sat in S beside Opus 1.12%).
+  Then a **running max in risk order**
   so tiers are monotonic in risk: a higher-risk model can never sit in a
-  better tier than a lower-risk one (the raw overlap rule alone rewarded
-  wide low-sample CIs with artificially good tiers). Winner's-curse aware,
+  better tier than a lower-risk one. Winner's-curse aware,
   no precise ranks. Observed 7-day return stays as a labelled context column
   ("habit, context"), never in the headline.
 - **RETIRED retention composite**: the original Option A headline was
@@ -931,6 +936,7 @@ All wired into `tests/run_all.sh` stages and gated by `make check`.
 | Price badge integrity - never present wrong data (2026-12-01) | Implemented | operator review: Kimi K3.1 Pro badge read $0.562 (real $6 mean / $10 out) and Qwen3.8 Max read $0 (real $4 / $6) because the p51 effective rate blended zero-cost `cost_source=unknown` rows (Kimi 154/205 rows = 79.7% of output tokens; Qwen 4/5). Fixes: (1) `qwen3.8-max` added to alibaba-token-plan passthrough `pricing.overrides` (2/6/0.25/2.5, models.dev alibaba list); catalog synced; `gw-recalc-costs SOURCE=unknown` revalued Kimi (154) + Qwen (4), backups verified, audited, converge to 0 unknown. (2) p51 `prc` now filters `cost_source != 'unknown'` so a future new model can never dilute the badge; the badge renders empty and the hover token-pricing row renders `n/a` when a model has no priced data (never a wrong $0); the price-normalised tier falls back to the fleet mean price for unpriced models. (3) `verify-pricing` guard broadened from anthropic/alibaba-only to **all** providers (free/local `big-pickle`/`beam-free`/`minicpm*` and moderation/benchmark/utility purpose excluded), closing the forward-fill gap that let Kimi's opencode-provider unknown rows slip past the hourly check (SPEC-COST-CALC §6.2). Live: Kimi $6/$10, Qwen $4/$6, guard 0. Tests: p51 prc-integrity assertion + guard-breadth assertions; make test 8/8 |
 | Tier-list popover clipping, rate coloring, friction scale, intro definitions (2026-12-03) | Implemented | operator review: (1) single-chip rows matched both the first-child and last-child popover anchors, the last-child rule won and pushed the card left of the panel `overflow: hidden` container (Kimi K3.1 Pro cut in half), while bottom rows overflowed the scroll viewport; both edge rules removed and `afterRender` now clamps the popover into the intersection of all clipping ancestors, flipping up when needed. (2) The five problem-rate rows are tinted and colored apart from the context rows (`tl-pop-rate`, both themes). (3) `Friction /100` was computed per turn while labelled per 100 requests; p50/p51 now multiply by 100 (live: Opus 7.51, GLM 486.94). (4) The intro and panel description now define all five rates with numerator and denominator, the 100-turn gate, shrinkage, tier rule, context rows and scope. Tests: config assertions plus a Playwright hover-geometry check over every chip (10/10 unclipped) |
 | Nightly session-facts rebuild (2026-12-04) | Implemented | operator order: the tier list read `session_model_facts`, which only the weekly refit timer rebuilt (last 11-29), so the cards lagged up to 7 days. `gateway-usefulness-crunch.service` now runs `build-session-facts.sh` as `ExecStartPost` after the nightly `--days 1` crunch; the weekly refit keeps purpose convergence. Test asserts the ExecStartPost; timers reinstalled; facts refreshed once via `make gw-refit-score` |
+| Wide-CI top-tier regression (2026-12-04) | Implemented | operator review: after the nightly facts rebuild Kimi K3.1 Pro (mean 4.45%, CI 1.43..7.46) sat in S beside Opus 1.12% because the overlap rule counts only models whose whole CI is below its lower bound, and a wide CI overlaps everything. Tier predicate now `b.hi < a.lo OR a.risk > b.hi` (p50, p51 raw + price-normalised): a model also loses to any better model whose whole CI sits below its mean. Live: Kimi drops to B, S keeps Opus+Fable. Config predicate assertion plus a live pairwise invariant (no ranked model may tie or outrank a model whose hi < its mean); intro and panel description restate the rule |
 
 ## 11. References (research grounding, 2026-09-16)
 

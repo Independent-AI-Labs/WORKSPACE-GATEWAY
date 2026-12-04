@@ -528,4 +528,13 @@ transition, not every participant.
   /100 was per turn while labelled per 100 requests; p50/p51 now x100 (live Opus
   7.51, GLM 486.94). Intro + panel description rewritten to define all five rates
   with numerator/denominator, gate, shrinkage, tier rule, context and scope.
+- 2026-12-04: wide-CI top-tier regression. After the nightly facts rebuild Kimi
+  K3.1 Pro (mean 4.45%, CI 1.43..7.46) landed in S beside Opus 1.12%: the overlap
+  rule counts only models whose whole CI is below its lower bound, and a wide CI
+  overlaps everything, so nothing counted as "better". Not a lower-bound-vs-mean
+  coding bug, a rule gap. Predicate now `b.hi < a.lo OR a.risk > b.hi` in p50 and
+  p51 (raw + price-normalised): a model also loses to any better model whose whole
+  CI sits below its mean. Live: S = Opus + Fable, Kimi/Qwen B, GLM C. Tests: config
+  predicate assertion + live pairwise invariant over the p50 rows; intro and panel
+  description restate the rule.
   make test 8/8.

@@ -185,7 +185,7 @@ grep -qF '1.96 * sqrt(' <<< "$P50_SQL" && { echo "[PASS] $LABEL: p50 factor rate
 grep -qF 'Switch-away rate (95% CI)' <<< "$P50_SQL" && grep -qF 'switch_away' <<< "$P50_SQL" && grep -qF 'transitions' <<< "$P50_SQL" && { echo "[PASS] $LABEL: p50 switch term is a per-transition hazard, not a snapshot"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p50 missing cause-specific switch hazard"; fail=$((fail+1)); }
 grep -qF 'no transitions' <<< "$P50_SQL" && grep -qF 'few streams' <<< "$P50_SQL" && { echo "[PASS] $LABEL: p50 flags missing evidence instead of faking neutral factors"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p50 missing evidence flags"; fail=$((fail+1)); }
 grep -qF 'Repeat use % (context)' <<< "$P50_SQL" && { echo "[PASS] $LABEL: p50 keeps repeat-use only as a labelled context column"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p50 missing labelled habit context column"; fail=$((fail+1)); }
-grep -qF 'Risk 95% CI' <<< "$P50_SQL" && grep -qF 'countIf(b.hi < a.lo)' <<< "$P50_SQL" && { echo "[PASS] $LABEL: p50 risk carries CIs and interval-overlap tiers (no precise ranks)"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p50 missing risk CI/tier construction"; fail=$((fail+1)); }
+grep -qF 'Risk 95% CI' <<< "$P50_SQL" && grep -qF 'countIf(b.hi < a.lo OR a.risk > b.hi)' <<< "$P50_SQL" && { echo "[PASS] $LABEL: p50 risk carries CIs and overlap+mean-plausibility tiers (no precise ranks)"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p50 missing risk CI/tier construction"; fail=$((fail+1)); }
 grep -qF 'ORDER BY m.ranked DESC, m.hi ASC' <<< "$P50_SQL" && { echo "[PASS] $LABEL: p50 ranks by CI upper bound ascending, ranked first (conservative, lower-is-better)"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p50 missing conservative upper-bound ranking"; fail=$((fail+1)); }
 grep -qF 'turns_n >= 100 AS ranked' <<< "$P50_SQL" && grep -qF 'unranked: <100 turns' <<< "$P50_SQL" && { echo "[PASS] $LABEL: p50 gates the ranked list at >=100 turns and flags unranked small samples"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p50 missing evidence gate/unranked flags"; fail=$((fail+1)); }
 grep -qF 'model_registry' <<< "$P50_SQL" && grep -qF "'\${include_local}'" <<< "$P50_SQL" && { echo "[PASS] $LABEL: p50 honours include_local"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: p50 missing include_local predicate"; fail=$((fail+1)); }
@@ -256,14 +256,23 @@ CH_URL="${CH_URL:-http://${CLICKHOUSE_HOST:-localhost}:${CLICKHOUSE_PORT:-8123}}
 source "$REPO_ROOT/res/scripts/lib-ch.sh" || exit 1
 GF_TMP="$(mktemp)"
 GF_OUT="$(mktemp)"
+P50_ROWS="$(mktemp)"
 for pid in 40 50 51; do
     jq -r --argjson p "$pid" '[.panels[]|select(.id==$p)][0].targets[0].rawSql' "$F" > "$GF_TMP"
     sed -i -e "s/\${api_key:singlequote}/'default'/g" -e "s/\${include_local}/no/g" -e "s/\${nprice:singlequote}/'0'/g" -e "s/\$__timeFilter(last_ts)/last_ts >= now() - INTERVAL 90 DAY/g" -e "s/\$__timeFilter(timestamp)/timestamp >= now() - INTERVAL 90 DAY/g" "$GF_TMP"
     GF_RC=0
     ch_exec_file "$GF_TMP" 120 > "$GF_OUT" || GF_RC=$?
     assert_eq "$LABEL: p$pid Grafana-interpolated rawSql executes (datasource path)" "0" "$GF_RC"
+    [ "$pid" = 50 ] && cp "$GF_OUT" "$P50_ROWS"
 done
 rm -f "$GF_TMP" "$GF_OUT"
+
+# Tier regression: a wide CI must never buy a top tier. If a model's mean risk
+# sits above another ranked model's whole CI, it must land in a worse tier.
+grep -qF 'countIf(b.hi < a.lo OR a.risk > b.hi)' <<< "$P50_SQL" && grep -qF 'countIf(b.hi < a.lo OR a.risk > b.hi)' <<< "$P51_SQL" && grep -qF 'countIf(b.nhi < a.nlo OR a.nrisk > b.nhi)' <<< "$P51_SQL" && { echo "[PASS] $LABEL: tiers separate on statistical superiority OR mean above the better model's CI"; pass=$((pass+1)); } || { echo "[FAIL] $LABEL: tier predicate lets wide-CI models claim top tiers"; fail=$((fail+1)); }
+TIER_BAD=$(awk -F'\t' '$4>0 { n++; r[n]=$2+0; split($3, c, " .. "); hi[n]=c[2]+0; t[n]=$4+0 } END { bad=0; for(i=1;i<=n;i++) for(j=1;j<=n;j++) if (r[i] > hi[j] && t[i] <= t[j]) bad++; print bad+0 }' "$P50_ROWS")
+assert_eq "$LABEL: live tiers respect mean-above-CI superiority (Kimi-in-S regression)" "0" "$TIER_BAD"
+rm -f "$P50_ROWS"
 
 # Cross-dashboard invariant: shared api_key + model templating identical
 check_templating_sync

@@ -143,7 +143,11 @@ t AS (
         SELECT
             a.model AS model,
             any(a.risk) AS risk,
-            1 + countIf(b.hi < a.lo) AS raw
+            -- Better = statistically better (whole CI below our lower bound)
+            -- OR our mean risk sits above their whole CI. The second clause
+            -- stops a wide-CI model from claiming a top tier on overlap alone
+            -- (operator order 2026-12-04: Kimi K3.1 Pro 4.45% sat in S).
+            1 + countIf(b.hi < a.lo OR a.risk > b.hi) AS raw
         FROM qc AS a
         CROSS JOIN qc AS b
         WHERE a.ranked AND b.ranked
