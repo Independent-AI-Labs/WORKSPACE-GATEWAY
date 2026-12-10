@@ -301,11 +301,15 @@ services:
       - --data-dir=/etcd-data
     env_file:
       - ../../.env
+    environment:
+      # etcdctl reads ETCDCTL_USER; the image is distroless (no sh), so the
+      # healthcheck cannot expand $ETCD_ROOT_PASSWORD itself.
+      ETCDCTL_USER: "root:${ETCD_ROOT_PASSWORD}"
     healthcheck:
       # Authenticated once `make etcd-auth-init` has enabled RBAC; the
-      # --user flag is ignored by an auth-disabled cluster, so this also
+      # credentials are ignored by an auth-disabled cluster, so this also
       # works before bootstrap.
-      test: ["CMD-SHELL", "etcdctl --user root:\"$$ETCD_ROOT_PASSWORD\" endpoint health >/dev/null"]
+      test: ["CMD", "etcdctl", "endpoint", "health"]
       interval: 10s
       timeout: 5s
       retries: 12

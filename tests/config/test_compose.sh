@@ -354,8 +354,11 @@ assert_eq "etcd publishes no host ports (exec-only access)" "0" "$ETCD_PORT"
 ETCD_NETWORK=$(echo "$JSON_DATA" | jq '[.services.etcd.networks | keys[] | select(. == "gw-etcd")] | length')
 assert_eq "etcd isolated on gw-etcd network" "1" "$ETCD_NETWORK"
 
-ETCD_HC_AUTH=$(echo "$JSON_DATA" | jq -r '.services.etcd.healthcheck.test' | grep -c 'ETCD_ROOT_PASSWORD')
-assert_eq "etcd healthcheck carries root credentials (post-RBAC)" "1" "$ETCD_HC_AUTH"
+ETCD_HC_AUTH=$(echo "$JSON_DATA" | jq -r '.services.etcd.environment.ETCDCTL_USER // ""' | grep -c '^root:\${ETCD_ROOT_PASSWORD}$')
+assert_eq "etcd healthcheck carries root credentials via ETCDCTL_USER (post-RBAC)" "1" "$ETCD_HC_AUTH"
+
+ETCD_HC_EXEC=$(echo "$JSON_DATA" | jq -r '.services.etcd.healthcheck.test | join(" ")')
+assert_eq "etcd healthcheck is exec-form (distroless image has no sh)" "CMD etcdctl endpoint health" "$ETCD_HC_EXEC"
 
 MIGRATE_DSN_USER=$(echo "$JSON_DATA" | jq -r '[.services.migrate.entrypoint[] | select(startswith("-database=clickhouse://"))][0]' | grep -c 'username=migrator&password=${CH_MIGRATOR_PASSWORD}')
 assert_eq "Migrations run as least-privilege migrator user (query-param DSN; URL userinfo unsupported by the driver)" "1" "$MIGRATE_DSN_USER"

@@ -103,8 +103,10 @@ probe_openbao() {
 }
 probe_apisix() { code_in "$(host_code http://localhost:9080/)" 200 404; }
 probe_etcd() {
-    "$PODMAN" exec gw-etcd sh -c 'etcdctl --user root:"$ETCD_ROOT_PASSWORD" endpoint health' \
-        >>"$RUN_LOG" 2>&1
+    # The etcd image is distroless (no sh); pass root creds via etcdctl's
+    # ETCDCTL_USER env (inherited by `exec -e NAME`), never argv.
+    ETCDCTL_USER="root:${ETCD_ROOT_PASSWORD:-}" "$PODMAN" exec -e ETCDCTL_USER gw-etcd \
+        etcdctl endpoint health >>"$RUN_LOG" 2>&1
 }
 probe_admin() {
     code_in "$(apisix_code -H "X-API-KEY: $ADMIN_KEY" http://127.0.0.1:9180/apisix/admin/routes)" 200
