@@ -7,7 +7,7 @@ if [ -n "${SHG_SCRIPT_PATH:-}" ]; then
 fi
 SCRIPT_DIR="$(cd "$(dirname "$_SELF")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-TOTALS="$REPO_ROOT/res/scripts/billing-totals.sh"
+TOTALS="$REPO_ROOT/res/scripts/cost/billing-totals.sh"
 
 pass=0
 fail=0

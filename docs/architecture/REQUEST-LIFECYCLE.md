@@ -2,7 +2,9 @@
 
 Sequence for one **federated** cloud request (`/opencode_federated/*`).
 Passthrough and llamafile routes skip `key-resolver`; llamafile skips
-`key-meta`.
+`key-meta`; `/kimi/*` and `/openai/*` run `provider-oauth` instead of
+`key-resolver`; the Anthropic routes add `thinking-display` (2510) between
+`key-meta` and `redact`.
 
 ```mermaid
 sequenceDiagram

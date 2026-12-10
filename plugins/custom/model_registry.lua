@@ -1,6 +1,6 @@
 -- GENERATED FILE - DO NOT EDIT.
 -- Source: conf/model-registry.yaml
--- Regenerate: res/scripts/gen-model-registry.sh
+-- Regenerate: res/scripts/telemetry/gen-model-registry.sh
 -- Single source of truth for model canonicalization. Used by
 -- cost_calc.lua, sse-usage.lua and provider_sync_catalog.lua.
 local M = {}

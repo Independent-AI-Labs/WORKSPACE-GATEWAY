@@ -225,7 +225,7 @@ Representative checks:
 ## 9. Stage 4: Billing Totals Tests
 
 `tests/billing-totals/test_billing_totals.sh` validates
-[`res/scripts/billing-totals.sh`](../../res/scripts/billing-totals.sh): `bash -n`
+[`res/scripts/cost/billing-totals.sh`](../../res/scripts/cost/billing-totals.sh): `bash -n`
 syntax, `set -euo pipefail`, `CLICKHOUSE_HOST`/`CLICKHOUSE_PORT` defaults,
 error handling on query failure, explicit empty-result handling, and presence
 of the upstream-API TODO marker.

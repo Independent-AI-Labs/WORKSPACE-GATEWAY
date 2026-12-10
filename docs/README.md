@@ -37,7 +37,7 @@ as not implemented.
 | [`requirements/REQ-REDACT.md`](requirements/REQ-REDACT.md) | PII redaction plugin (v1) |
 | [`requirements/REQ-REDACT-ENGINE.md`](requirements/REQ-REDACT-ENGINE.md) | NER redaction engine (Draft, v2) |
 | [`requirements/REQ-SEMANTIC-CACHE.md`](requirements/REQ-SEMANTIC-CACHE.md) | Semantic cache (Draft, v2) |
-| [`requirements/REQ-USEFULNESS-TELEMETRY.md`](requirements/REQ-USEFULNESS-TELEMETRY.md) | Practical-usefulness metrics: TTFT, cancel/rejection signals, cruncher, dashboard (Implemented) |
+| [`requirements/REQ-USEFULNESS-TELEMETRY.md`](requirements/REQ-USEFULNESS-TELEMETRY.md) | Practical-usefulness metrics: TTFT, cancel/rejection signals, cruncher, quality-risk tier list (Implemented) |
 | [`requirements/REQ-STATS-MIGRATION.md`](requirements/REQ-STATS-MIGRATION.md) | opencode SQLite → ClickHouse stats migrator (Implemented) |
 | [`requirements/REQ-SECURITY-HARDENING.md`](requirements/REQ-SECURITY-HARDENING.md) | 2026-09 exposure hardening: ClickHouse authN/Z, body isolation, tiered retention, Grafana lockdown, network segmentation, etcd RBAC, edge contract |
 
@@ -113,6 +113,17 @@ Its runtime/bootstrap and CI integration must follow the established
 `WORKSPACE-CI` and `WORKSPACE-VM` conventions rather than modifying the
 OpenCode source checkout or relying on a global developer installation.
 
+### audits/  -  point-in-time audits
+
+| Document | Scope |
+|----------|-------|
+| [`audits/AUDIT-GATEWAY-AUTOMATION-2026-08.md`](audits/AUDIT-GATEWAY-AUTOMATION-2026-08.md) | Lifecycle, deployment, readiness, route control plane |
+| [`audits/AUDIT-GATEWAY-DESTRUCTIVE-PATHS-2026-08-21.md`](audits/AUDIT-GATEWAY-DESTRUCTIVE-PATHS-2026-08-21.md) | Every command that can delete containers, volumes, tables, or host state |
+| [`audits/AUDIT-OAUTH-LOGIN-SURFACE-2026-08.md`](audits/AUDIT-OAUTH-LOGIN-SURFACE-2026-08.md) | Kimi/OpenAI OAuth, provider-sync, login client, token custody |
+| [`audits/AUDIT-PROVISIONING-2026-11-29.md`](audits/AUDIT-PROVISIONING-2026-11-29.md) | Storage, volumes, ClickHouse config, systemd units, backups, image pinning |
+| [`audits/AUDIT-SCORING-2026-11-29.md`](audits/AUDIT-SCORING-2026-11-29.md) | Model Experience scoring audit and the quality-risk tier-list remediation |
+| [`audits/AUDIT-GATEWAY-FULL-2026-11-29.md`](audits/AUDIT-GATEWAY-FULL-2026-11-29.md) | Full-session audit; authoritative status for the 2026-11-29 items |
+
 ### testplans/
 
 | Document | Scope |
@@ -130,6 +141,7 @@ OpenCode source checkout or relying on a global developer installation.
 | Document | Scope |
 |----------|-------|
 | [`proposals/ADR-001-APISIX-PIVOT.md`](proposals/ADR-001-APISIX-PIVOT.md) | ADR: pivot to Apache APISIX (rationale, not current truth) |
+| [`proposals/PROPOSAL-PRICING-UNIFICATION.md`](proposals/PROPOSAL-PRICING-UNIFICATION.md) | Pricing unification: catalog, metadata, cost resolution, historical billing |
 
 ## Reading order for newcomers
 

@@ -7,10 +7,10 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 WorkingDirectory={{ project_root }}
-ExecStart={{ project_root }}/res/scripts/crunch-usefulness.sh --days 1
+ExecStart={{ project_root }}/res/scripts/telemetry/crunch-usefulness.sh --days 1
 # Tier list / quality risk read session_model_facts; rebuild it nightly so the
 # dashboard reflects yesterday's traffic (operator order 2026-12-04).
-ExecStartPost={{ project_root }}/res/scripts/build-session-facts.sh
+ExecStartPost={{ project_root }}/res/scripts/telemetry/build-session-facts.sh
 EnvironmentFile={{ project_root }}/.env
 Environment=CLICKHOUSE_HOST=localhost
 Environment=CLICKHOUSE_PORT=8123

@@ -8,7 +8,8 @@ llamafile server is reachable.
 
 - **VM owns the server:** llamafile binary per model, systemd unit
   `llamafile-<model>.service`, port 8765. Operate via `make install-llamafile`,
-  `make restart-llamafile`, etc. (`ansible/roles/llamafile/`).
+  `make restart-llamafile`, etc. (WORKSPACE-VM `ansible/roles/llamafile/`,
+  not this repo).
 - **Gateway declares the route:** `relay-llamafile` proxies `/llamafile/*`
   to `host.docker.internal:8765` (templated via
   `LLAMAFILE_UPSTREAM_HOST` / `PORT` in [`conf/apisix.yaml.j2`](../../conf/apisix.yaml.j2)).

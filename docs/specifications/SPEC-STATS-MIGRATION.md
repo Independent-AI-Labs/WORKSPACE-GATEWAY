@@ -5,7 +5,7 @@
 **Type:** Specification
 **Requirements:** [REQ-STATS-MIGRATION](../requirements/REQ-STATS-MIGRATION.md)
 
-> Specifies `res/scripts/migrate-opencode-stats.sh`:
+> Specifies `res/scripts/telemetry/migrate-opencode-stats.sh`:
 > a read-only, idempotent bash migrator from the opencode SQLite client
 > database into `llm_gateway.usage_log` and `llm_gateway.request_log`.
 > All source facts below were probed against the live 10 GiB
@@ -19,7 +19,7 @@
 - [`conf/vector.toml`](../../conf/vector.toml): live model canonicalization mirrored by the migrator
 - [`conf/model-registry.yaml`](../../conf/model-registry.yaml): canonical alias map (single source of truth)
 - [`plugins/custom/sse_usage_lib.lua`](../../plugins/custom/sse_usage_lib.lua): live `total_tokens` default convention
-- [`res/scripts/dedupe-model-history.sh`](../../res/scripts/dedupe-model-history.sh): `ch()` curl helper pattern reused
+- [`res/scripts/cost/dedupe-model-history.sh`](../../res/scripts/cost/dedupe-model-history.sh): `ch()` curl helper pattern reused
 - [TELEMETRY-AND-SCHEMA](../architecture/TELEMETRY-AND-SCHEMA.md): write-path overview
 
 ---
@@ -275,7 +275,7 @@ collide with live rows.
 
 ## 6. Script Design
 
-`res/scripts/migrate-opencode-stats.sh`: bash, `set -euo pipefail`,
+`res/scripts/telemetry/migrate-opencode-stats.sh`: bash, `set -euo pipefail`,
 reusing the `ch()` curl-POST helper shape from
 `dedupe-model-history.sh`.
 
@@ -348,7 +348,7 @@ one dedup stage file under mktemp):
    curl "$CLICKHOUSE_URL/" --data-binary \
      "ALTER TABLE llm_gateway.billing_ledger DELETE WHERE event_id LIKE 'ocm_%' SETTINGS mutations_sync=2"
    # 3. verify all three counts are 0, then:
-   res/scripts/migrate-opencode-stats.sh --force --backup-dir backups/<date>-rerun
+   res/scripts/telemetry/migrate-opencode-stats.sh --force --backup-dir backups/<date>-rerun
    ```
 6. **Backup** (`--backup-dir`): before any insert, `FORMAT Native` dump of
    `usage_log`, `request_log`, `billing_ledger` plus `manifest.txt`
@@ -361,7 +361,7 @@ one dedup stage file under mktemp):
 
 Runtime target: ~61k rows ≈ 13 batches, minutes (NFR-1).
 
-After the insert, run `res/scripts/recalc-costs.sh --apply --all
+After the insert, run `res/scripts/cost/recalc-costs.sh --apply --all
 --confirm-all` (SPEC-COST-CALC §6). The migration backfills history from
 models.dev; the recalc is the authoritative pass over the live gateway
 catalog and the only pass that touches pre-existing `relay-*` rows, so
@@ -372,7 +372,7 @@ sequence.
 
 A change to a timing rule (e.g. the `ttft_content_ms` definition in §3.1) does
 not require a full re-run, which would also re-price every migrated row from
-today's catalog. `res/scripts/backfill-migrated-ttft.sh` (env
+today's catalog. `res/scripts/backfill/backfill-migrated-ttft.sh` (env
 `OPENCODE_DBS`, `CH_OPS_PASSWORD`; `make gw-backfill-migrated-ttft
 [APPLY=1]`) reads the same sqlite `message`/`part` rows via
 `conf/sql/sqlite/opencode-stats/ttft-parts.sql`, loads the corrected value for
@@ -462,9 +462,9 @@ rehearsal for the real run against dev.
 
 | Item | Status | Evidence |
 |------|--------|----------|
-| `res/scripts/migrate-opencode-stats.sh` | Complete | fixture test 94/94 pass (2026-10-16, incl. §4.1 provider-scoped models.dev pricing, provider canonicalization, `cache_write_tokens`, gateway-route `uri`, `--force` gate, dry-run diff) |
+| `res/scripts/telemetry/migrate-opencode-stats.sh` | Complete | fixture test 94/94 pass (2026-10-16, incl. §4.1 provider-scoped models.dev pricing, provider canonicalization, `cache_write_tokens`, gateway-route `uri`, `--force` gate, dry-run diff) |
 | `tests/test_migrate_opencode_stats.sh` | Complete | fixture + isolation + backup + idempotency + models.dev pricing + provider alias + rerun gate + §6.1 timing-only repair + `--full` rehearsal 94/94 pass (2026-10-16) |
-| `res/scripts/backfill-migrated-ttft.sh` (§6.1) | Complete | timing-only repair test in `test_migrate_opencode_stats.sh` (repairs one seeded stale TTFT, leaves cost, idempotent) |
+| `res/scripts/backfill/backfill-migrated-ttft.sh` (§6.1) | Complete | timing-only repair test in `test_migrate_opencode_stats.sh` (repairs one seeded stale TTFT, leaves cost, idempotent) |
 | Source probes | Complete | §1 (run 2026-08-28 against live opencode.db) |
 | Schema fit | Verified | all §3 destination columns exist in `conf/sql/clickhouse-init.sql` |
 | Production run against dev ClickHouse | Complete | re-run with computed pricing (2026-08-28) via the §6 step-5 reset procedure: 62,157 rows; cost_source upstream $999.30 / computed $893.98 / unknown 6,535 rows; second `--force` pass idempotent, gate blocks plain reruns; backups at `backups/2026-08-28-pre-migration/`, `-broken-migrated-rows/`, `-pre-repair/`, `-pre-pricing-rerun/`, `-pricing-rerun/` |

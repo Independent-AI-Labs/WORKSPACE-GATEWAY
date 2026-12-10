@@ -5,7 +5,7 @@ Documentation=file://{{ project_root }}/docs/runbooks/RUNBOOK-SECRETS.md
 [Service]
 Type=oneshot
 WorkingDirectory={{ project_root }}
-ExecStart={{ project_root }}/res/scripts/gateway-ch-backup.sh
+ExecStart={{ project_root }}/res/scripts/lifecycle/gateway-ch-backup.sh
 EnvironmentFile={{ project_root }}/.env
 Environment=PODMAN_PATH={{ podman_path }}
 SyslogIdentifier=gateway-ch-backup

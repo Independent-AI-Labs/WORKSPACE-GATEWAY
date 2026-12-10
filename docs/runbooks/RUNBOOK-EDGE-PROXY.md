@@ -34,7 +34,7 @@ location /grafana/ {
     proxy_set_header X-WEBAUTH-USER $authenticated_user;  # from auth, never from client
     proxy_pass http://10.99.60.3:3000/;  # gw-edge bridge (Grafana pinned address)
     proxy_set_header Host $host;
-    add_header Strict-Transport-Security "max-age=31536000; includeSubScripts" always;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     limit_req zone=grafana burst=20 nodelay;
 }
 

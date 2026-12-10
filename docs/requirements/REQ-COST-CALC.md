@@ -118,6 +118,6 @@ Provide deterministic, auditable per-request USD cost for every usage row, resol
 | FR-1.1-1.4 read-only module | Implemented | plugins/custom/cost_calc.lua (149 lines, no writer path) |
 | FR-2.1-2.3 canonical keys | Implemented | cost_calc.lua:35-37, 60-107 |
 | FR-3.1-3.5 cost math | Implemented | cost_calc.lua compute_cost; tests/config/test_cost_calc.sh |
-| FR-3.6 historical recalculation | Implemented | res/scripts/recalc-costs.sh; tests/config/test_recalc_costs.sh |
+| FR-3.6 historical recalculation | Implemented | res/scripts/cost/recalc-costs.sh; tests/config/test_recalc_costs.sh |
 | FR-4.1-4.5 failure behavior | Implemented | cost_calc.lua:136-147, 94-96 |
 | Earlier writer path | Removed | absent from cost_calc.lua; removed per earlier v1.3 note |

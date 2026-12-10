@@ -6,7 +6,7 @@
 | `vader-negative.txt` | [cjhutto/vaderSentiment](https://github.com/cjhutto/vaderSentiment) `vader_lexicon.txt`, valence <= -2.0 single-word subset, profanity overlaps removed | MIT | 2026-09-16 |
 | `frustration-phrases.txt` | gateway-owned, hand-curated chat-correction phrases | this repo |: |
 
-Refresh with `make gw-update-dictionaries` (runs `res/scripts/update-dictionaries.sh`).
+Refresh with `make gw-update-dictionaries` (runs `res/scripts/telemetry/update-dictionaries.sh`).
 `frustration-phrases.txt` is never modified by the refresh script.
 
 `vader-negative.txt` format: `word<TAB>valence` (valence in [-4.0, -2.0]).

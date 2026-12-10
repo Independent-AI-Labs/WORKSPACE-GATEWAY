@@ -162,7 +162,7 @@ SETTINGS index_granularity = 8192,
 
 -- AUDIT-SCORING-2026-11-29 Phase 1: session x model facts for the
 -- retention-anchored score (per-transition switches, censoring, retention
--- label). Derived; rebuilt by res/scripts/build-session-facts.sh.
+-- label). Derived; rebuilt by res/scripts/telemetry/build-session-facts.sh.
 CREATE TABLE IF NOT EXISTS llm_gateway.session_model_facts (
     session_id      String,
     model           LowCardinality(String),
@@ -191,7 +191,7 @@ ORDER BY (session_id, model)
 SETTINGS index_granularity = 8192;
 
 -- AUDIT-SCORING-2026-11-29 Phase 4: learned retention-score weights.
--- Written by res/scripts/fit-score-model.py; read by the v2 score SQL.
+-- Written by res/scripts/telemetry/fit-score-model.py; read by the v2 score SQL.
 CREATE TABLE IF NOT EXISTS llm_gateway.scoring_model_weights (
     version      UInt64,
     fitted_ts    DateTime64(3),
@@ -222,7 +222,7 @@ SETTINGS index_granularity = 8192;
 
 -- Model metadata used by dashboards (include/exclude-local toggle).
 -- Materialized from conf/model-registry.yaml + conf/providers/*.yaml
--- local flags by res/scripts/sync-model-registry.sh; config files are
+-- local flags by res/scripts/telemetry/sync-model-registry.sh; config files are
 -- the source of truth, this table is a queryable copy.
 CREATE TABLE IF NOT EXISTS llm_gateway.model_registry (
     model      String,
@@ -234,7 +234,7 @@ ENGINE = ReplacingMergeTree(updated_at)
 ORDER BY model;
 
 -- Append-only history of cost revaluations performed by
--- res/scripts/recalc-costs.sh. The script never deletes these rows, so any
+-- res/scripts/cost/recalc-costs.sh. The script never deletes these rows, so any
 -- usage_log cost written by the repair tool is recoverable from here.
 CREATE TABLE IF NOT EXISTS llm_gateway.cost_recalc_audit (
     event_id    String,

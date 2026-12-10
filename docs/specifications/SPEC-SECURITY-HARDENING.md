@@ -234,7 +234,7 @@ directories pruned.
 
 Ops entry points: `make gw-backup` (run now), `make gw-backup-status`
 (read-only destination/retention/archive report,
-`res/scripts/gateway-backup-status.sh`), and `make gw-install-timers`
+`res/scripts/lifecycle/gateway-backup-status.sh`), and `make gw-install-timers`
 (re-render + enable the maintenance timers, ansible `--tags timers`).
 
 ## 13. Edge Contract
@@ -258,9 +258,9 @@ allowlist) and the verification matrix executed from this host (V7).
 | `res/docker/docker-compose.yml`, `.prod.yml` | networks, ports, env, mounts, healthchecks |
 | `conf/grafana/provisioning/datasources/datasources.yml` | grafana_ro + secureJsonData |
 | `conf/grafana/dashboards/gateway-ops-health.json` | storage growth panel + alert |
-| `res/scripts/*.sh`, `Makefile` | ops auth, `ch-provision`, `etcd-auth-init` |
+| `res/scripts/**/*.sh`, `Makefile` | ops auth, `ch-provision`, `etcd-auth-init` |
 | `res/systemd/templates/gateway-ch-backup.*.j2` | new  -  nightly backup |
-| `res/scripts/gateway-backup-status.sh` | new  -  read-only backup/retention report (`make gw-backup-status`) |
+| `res/scripts/lifecycle/gateway-backup-status.sh` | new  -  read-only backup/retention report (`make gw-backup-status`) |
 | `.env.example` | full variable inventory, example values |
 | `tests/docker-compose.test.yml`, `tests/**` | fixture + client updates, new V1-V8 |
 

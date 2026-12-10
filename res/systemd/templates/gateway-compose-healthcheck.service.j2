@@ -14,5 +14,5 @@ Environment=PODMAN_PATH={{ podman_path }}
 # Recovery runs `make gw-start`, which can cold-boot the stack; allow the full
 # 3-attempt / 5-minute budget plus apply time to finish inside one run.
 TimeoutStartSec=600
-ExecStart={{ project_root }}/res/scripts/gateway-compose-healthcheck.sh
+ExecStart={{ project_root }}/res/scripts/lifecycle/gateway-compose-healthcheck.sh
 SyslogIdentifier=gateway-compose-healthcheck

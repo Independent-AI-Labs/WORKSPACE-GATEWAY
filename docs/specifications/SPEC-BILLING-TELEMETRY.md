@@ -16,7 +16,7 @@
 - [`conf/vector.toml`](../../conf/vector.toml): source → remap → ClickHouse sink
 - [`plugins/custom/sse-usage.lua`](../../plugins/custom/sse-usage.lua): usage_log writer
 - [`plugins/custom/sse_usage_lib.lua`](../../plugins/custom/sse_usage_lib.lua): SSE/JSON parsing lib
-- [`res/scripts/billing-totals.sh`](../../res/scripts/billing-totals.sh): daily totals job
+- [`res/scripts/cost/billing-totals.sh`](../../res/scripts/cost/billing-totals.sh): daily totals job
 - [`docs/architecture/TELEMETRY-AND-SCHEMA.md`](../../docs/architecture/TELEMETRY-AND-SCHEMA.md): architecture doc (critical path)
 
 ---
@@ -97,7 +97,7 @@ ORDER BY `(tenant_id, user_id, timestamp)`. 25+ columns incl. identity (tenant_i
 
 Remap stages:
 1. `provider = "opencode"`; parse request body JSON; `model_raw` = body `model`.
-2. **GENERATED canonicalization block** (from `conf/model-registry.yaml` via `res/scripts/gen-model-registry.sh`, never hand-edited): lowercase exact alias hit → last-slash-segment hit → last segment. Result in `.model`.
+2. **GENERATED canonicalization block** (from `conf/model-registry.yaml` via `res/scripts/telemetry/gen-model-registry.sh`, never hand-edited): lowercase exact alias hit → last-slash-segment hit → last segment. Result in `.model`.
 3. `.stream`, `.method`, `.uri`, sizes; upstream latency ms → seconds.
 4. Tokens from `resp_parsed.usage` only. SSE streams have no parseable JSON body in this pipeline; their token columns are explicitly zero in `request_log` (authoritative SSE counts live in `usage_log` via the sse-usage plugin).
 5. Identity: `api_key_id` from consumer username; `key_id` = SHA-256(x-gateway-key-id or Bearer token)[:16]; tenant/user/session/parent-session/user-agent from headers.
@@ -115,7 +115,7 @@ Remap stages:
 
 ## 7. Billing Totals
 
-[`res/scripts/billing-totals.sh`](../../res/scripts/billing-totals.sh): computes `YESTERDAY` portably (Linux/Darwin), queries `request_log` for per-provider/model `sum(prompt/completion/total tokens)`, and logs each line for audit. v2 (commented in-script): compare against upstream provider usage APIs and INSERT divergences into `billing_discrepancies`; divergences are never discarded. Tests: `tests/billing-totals/test_billing_totals.sh`, `tests/integration/test_billing_totals_exec.sh`.
+[`res/scripts/cost/billing-totals.sh`](../../res/scripts/cost/billing-totals.sh): computes `YESTERDAY` portably (Linux/Darwin), queries `request_log` for per-provider/model `sum(prompt/completion/total tokens)`, and logs each line for audit. v2 (commented in-script): compare against upstream provider usage APIs and INSERT divergences into `billing_discrepancies`; divergences are never discarded. Tests: `tests/billing-totals/test_billing_totals.sh`, `tests/integration/test_billing_totals_exec.sh`.
 
 ## 8. Edge Cases & Decisions
 
@@ -133,7 +133,7 @@ Remap stages:
 | [`conf/vector.toml`](../../conf/vector.toml) | Ingest pipeline + GENERATED canonicalization |  -  |
 | [`plugins/custom/sse-usage.lua`](../../plugins/custom/sse-usage.lua) | usage_log writer |  -  |
 | [`plugins/custom/sse_usage_lib.lua`](../../plugins/custom/sse_usage_lib.lua) | chunk buffering, usage scanning, token extraction |  -  |
-| [`res/scripts/billing-totals.sh`](../../res/scripts/billing-totals.sh) | Daily totals |  -  |
+| [`res/scripts/cost/billing-totals.sh`](../../res/scripts/cost/billing-totals.sh) | Daily totals |  -  |
 | [`docs/architecture/TELEMETRY-AND-SCHEMA.md`](../../docs/architecture/TELEMETRY-AND-SCHEMA.md) | Architecture doc (critical path) |  -  |
 
 ## 10. Implementation Status
@@ -145,5 +145,5 @@ Remap stages:
 | billing_ledger_mv | Implemented | clickhouse-init.sql:190-221; migrations 000004/000005 |
 | Migrations 000001-000007 | Implemented | conf/sql/migrations/ |
 | Model canonicalization | Implemented | vector.toml GENERATED block; sse-usage.lua:190-191 |
-| Billing totals (gateway totals) | Implemented | res/scripts/billing-totals.sh |
+| Billing totals (gateway totals) | Implemented | res/scripts/cost/billing-totals.sh |
 | Billing totals upstream comparison | Not implemented | v2 comment in billing-totals.sh |

@@ -34,7 +34,10 @@ Only the compose project changes.
 - [x] Every top-level volume given an explicit `name:` equal to its runtime
       name, so the existing data is reused: `docker_clickhouse-data`,
       `docker_prometheus-data`, `docker_grafana-data`, `docker_openbao-data`,
-      `docker_etcd-data`.
+      `docker_etcd-data`. *(Later superseded: dev OpenBao and etcd data now
+      live in bind mounts under `~/.local/share/gateway-secrets/`; only
+      `docker_clickhouse-data`, `docker_prometheus-data`, and
+      `docker_grafana-data` remain named volumes.)*
 - [x] Every network given an explicit `name:` equal to its runtime name:
       `docker_gw-ch`, `docker_gw-etcd`, `docker_gw-secrets`,
       `docker_gw-metrics`, `docker_gw-ingest`, `docker_gw-edge` (marked
@@ -44,14 +47,14 @@ Only the compose project changes.
 ## 2. Project-name consumers
 
 - [x] `.env` and `.env.example`: `COMPOSE_PROJECT_NAME=workspace-gateway-dev`.
-- [x] `res/scripts/gateway-compose.sh`: passes `-p` and uses the project in
+- [x] `res/scripts/lifecycle/gateway-compose.sh`: passes `-p` and uses the project in
       both `io.podman.compose.project` filters.
-- [x] `res/scripts/gateway-compose-up.sh`: passes `-p`.
-- [x] `res/scripts/drain-apisix.sh`: default container `gw-apisix`.
+- [x] `res/scripts/lifecycle/gateway-compose-up.sh`: passes `-p`.
+- [x] `res/scripts/lifecycle/drain-apisix.sh`: default container `gw-apisix`.
 - [x] `Makefile`: `gw-shell` execs `gw-apisix`.
-- [x] `res/scripts/gateway-apply.sh` (`-p` + container vars), `res/scripts/gateway-systemd.sh`
+- [x] `res/scripts/lifecycle/gateway-apply.sh` (`-p` + container vars), `res/scripts/lifecycle/gateway-systemd.sh`
       (status filter), `res/ansible/services.yml` (container list).
-- [x] `res/scripts/crunch-usefulness.sh`, `res/scripts/recalc-costs.sh`:
+- [x] `res/scripts/telemetry/crunch-usefulness.sh`, `res/scripts/cost/recalc-costs.sh`:
       apisix lookup filter.
 - [x] `tests/run_all.sh`, `tests/integration/run.sh`,
       `tests/integration/test_recalc_costs_run.sh`,

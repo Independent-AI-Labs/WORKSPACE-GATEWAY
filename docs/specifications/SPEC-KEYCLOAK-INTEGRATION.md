@@ -195,7 +195,7 @@ No realm JSON, no Keycloak container, no published port in this repository.
 |------|---------|-------------|
 | `conf/apisix.yaml` / Admin API (planned) | attach `openid-connect`/`authz-keycloak` to governance + pilot routes | add plugin blocks when adopted |
 | `conf/config.yaml` (planned) | register native plugins if not default-enabled | add to plugin list |
-| `res/scripts/issue-key.sh` (planned) | record Keycloak identity on virtual-key records | add identity lookup at issuance |
+| `res/scripts/access/issue-key.sh` (planned) | record Keycloak identity on virtual-key records | add identity lookup at issuance |
 | `docs/architecture/AUTH-MODEL.md` | credential model | new |
 | `.env.example` (planned) | `KEYCLOAK_*` client variables | add names, no secrets |
 

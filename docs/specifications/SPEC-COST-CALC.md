@@ -112,7 +112,7 @@ of each token category without a proportional split. On an unpriced row
 `resolve_cost_breakdown` returns `(nil, "unknown")` and the ingest path writes
 zeros.
 
-### 6.1 Historical Recalculation (`res/scripts/recalc-costs.sh`)
+### 6.1 Historical Recalculation (`res/scripts/cost/recalc-costs.sh`)
 
 A persistent, idempotent, non-destructive repair tool revalues rows written
 before the formula above (or before a provider catalog fix). It shares exactly
@@ -191,7 +191,7 @@ lapse between syncs), some historical rows resolved `cost_source=unknown` and
 billed 0. Two mechanisms keep forward-fill correct:
 
 - **Hourly provider-sync + guard** (`gateway-provider-sync.timer`,
-  `res/scripts/sync-providers.sh`, `make gw-sync-providers` /
+  `res/scripts/telemetry/sync-providers.sh`, `make gw-sync-providers` /
   `gw-verify-pricing`): refresh the catalog, then fail (journal alert) if any
   token-carrying row in the last 24h on **any** provider resolved `unknown`
   (`conf/sql/ops/verify-pricing/unpriced.sql`). Genuinely free/local models
@@ -212,8 +212,8 @@ The upstream-reported cost never participates: `sse-usage` extracts it into `usa
 
 - **Caller:** `sse-usage.lua` passes `{ pt, ct, cached, cache_write, reasoning }`, the request model, and route-derived provider id to `resolve_cost_breakdown`; the summed billed cost lands in `usage_log.cost` / `cost_source`, the five components in `usage_log.cost_*`, and the cost increment in `quota_counters` (`math.ceil(cost * 100)`). The upstream-reported cost is written to `usage_log.reported_cost` separately.
 - **Warm cache:** `sse-usage.plugin.init` triggers `provider-sync.sync({})` at startup so the first request rarely hits the cold-miss path.
-- **Historical alias dedupe:** `res/scripts/dedupe-model-history.sh` merges alias rows only (supersedes `backfill-provider-costs.sh`); it no longer rewrites cost.
-- **Historical recalculation:** `res/scripts/recalc-costs.sh` revalues existing rows (section 6.1); cost repair is owned by this tool, not by dedupe.
+- **Historical alias dedupe:** `res/scripts/cost/dedupe-model-history.sh` merges alias rows only (supersedes `backfill-provider-costs.sh`); it no longer rewrites cost.
+- **Historical recalculation:** `res/scripts/cost/recalc-costs.sh` revalues existing rows (section 6.1); cost repair is owned by this tool, not by dedupe.
 
 ## 9. Edge Cases & Decisions
 
@@ -232,7 +232,7 @@ The upstream-reported cost never participates: `sse-usage` extracts it into `usa
 | [`tests/config/test_cost_calc.sh`](../../tests/config/test_cost_calc.sh) | Plain-LuaJIT unit tests |  -  |
 | [`tests/config/test_model_registry.sh`](../../tests/config/test_model_registry.sh) | Single-writer + codegen-drift guards |  -  |
 | [`res/scripts/cost/recalc.lua`](../../res/scripts/cost/recalc.lua) | Recalculation core (shared formula) |  -  |
-| [`res/scripts/recalc-costs.sh`](../../res/scripts/recalc-costs.sh) | Idempotent, backup-gated recalc driver |  -  |
+| [`res/scripts/cost/recalc-costs.sh`](../../res/scripts/cost/recalc-costs.sh) | Idempotent, backup-gated recalc driver |  -  |
 | [`tests/config/test_recalc_costs.sh`](../../tests/config/test_recalc_costs.sh) | Recalc safety-contract guard |  -  |
 | [`tests/lua/test_cost_recalc.lua`](../../tests/lua/test_cost_recalc.lua) | recalc.lua unit tests |  -  |
 
@@ -246,5 +246,5 @@ The upstream-reported cost never participates: `sse-usage` extracts it into `usa
 | LuaJIT-testable deferred requires | Implemented | cost_calc.lua:16-31, 43-50 |
 | cache_write billing + missing-cache-rate handling | Implemented | cost_calc.lua compute_cost |
 | Route/alias provider resolution + provider_id backfill | Implemented | cost_calc.lua `ROUTE_PROVIDERS`/`PROVIDER_ALIASES`/`resolve_provider`; recalc.lua `M.resolve` |
-| Historical recalculation tool | Implemented | res/scripts/recalc-costs.sh |
+| Historical recalculation tool | Implemented | res/scripts/cost/recalc-costs.sh |
 | Earlier writer path | Removed | absent from cost_calc.lua |

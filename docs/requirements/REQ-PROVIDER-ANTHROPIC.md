@@ -42,7 +42,7 @@
 >    call.
 > 4. An alternate client path remains the **built-in OpenCode `anthropic`
 >    provider** with the community plugin and the
->    `res/scripts/opencode-anthropic-max.sh` installer. It is not the
+>    `res/scripts/access/opencode-anthropic-max.sh` installer. It is not the
 >    repository's supported coding-plan path: the pinned community plugin
 >    rewrites only the origin from `ANTHROPIC_BASE_URL`, so it cannot target a
 >    path-prefixed gateway route (research F6).
@@ -62,9 +62,9 @@
 - [`plugins/custom/provider-sync.lua`](../../plugins/custom/provider-sync.lua): OpenCode provider block rendering
 - [`conf/providers/workspace-gw-anthropic-api-key.yaml`](../../conf/providers/workspace-gw-anthropic-api-key.yaml): API-key provider
 - [`conf/providers/workspace-gw-anthropic-coding-plan-passthrough.yaml`](../../conf/providers/workspace-gw-anthropic-coding-plan-passthrough.yaml): coding-plan passthrough provider
-- [`res/scripts/opencode-anthropic-max.sh`](../../res/scripts/opencode-anthropic-max.sh): community-plugin installer
+- [`res/scripts/access/opencode-anthropic-max.sh`](../../res/scripts/access/opencode-anthropic-max.sh): community-plugin installer
 - [`conf/apisix.yaml.j2`](../../conf/apisix.yaml.j2): relay route
-- [`res/scripts/claude-gw.sh`](../../res/scripts/claude-gw.sh): client wrapper
+- [`res/scripts/access/claude-gw.sh`](../../res/scripts/access/claude-gw.sh): client wrapper
 
 ---
 
@@ -89,7 +89,7 @@ the built-in OpenCode `anthropic` provider for Claude Pro/Max.
 - The `workspace-gw-anthropic-coding-plan-passthrough` provider definition
 - The Claude Pro/Max path: the `client_oauth` provider-sync method, the
   repository-owned thin wrapper engine, the pinned community plugin
-  dependency, the `res/scripts/opencode-anthropic-max.sh` installer, and the
+  dependency, the `res/scripts/access/opencode-anthropic-max.sh` installer, and the
   `ANTHROPIC_BASE_URL` runtime contract
 - The `claude-gw.sh` wrapper contract
 
@@ -158,10 +158,10 @@ the built-in OpenCode `anthropic` provider for Claude Pro/Max.
 | FR-4.5 | Routing for the coding-plan provider MUST use the provider block's `options.baseURL` (which carries the `/anthropic-coding-plan/v1` path). The community plugin's `ANTHROPIC_BASE_URL` rewrite copies only protocol/host and MUST NOT be relied on for a path-prefixed route (research F6). |
 | FR-4.6 | The community plugin MUST perform the Anthropic PKCE exchange directly against Anthropic (client process); the gateway MUST NOT be involved in the authorization or token exchange. |
 | FR-4.7 | The repository SHALL ship only this thin client-side wrapper as its own Anthropic auth code. This is an explicit exception to a "no repository-owned OAuth engine" constraint: the wrapper holds no OAuth constants and the gateway performs no auth. OAuth and Claude Code request rewriting remain the community plugin's responsibility. |
-| FR-4.8 | `res/scripts/opencode-anthropic-max.sh` MUST add the pinned plugin spec idempotently (preserving unrelated plugin entries) and MUST NOT modify the `anthropic` provider block. Its `ANTHROPIC_BASE_URL` guidance applies only to the built-in-provider alternate path (research F6). |
-| FR-4.9 | `res/scripts/claude-gw.sh` MUST allow selecting either Anthropic route (default `/anthropic-coding-plan`, the coding-plan passthrough; override `GW_ROUTE=/anthropic` for the API-key route) while still setting only `ANTHROPIC_BASE_URL`. |
+| FR-4.8 | `res/scripts/access/opencode-anthropic-max.sh` MUST add the pinned plugin spec idempotently (preserving unrelated plugin entries) and MUST NOT modify the `anthropic` provider block. Its `ANTHROPIC_BASE_URL` guidance applies only to the built-in-provider alternate path (research F6). |
+| FR-4.9 | `res/scripts/access/claude-gw.sh` MUST allow selecting either Anthropic route (default `/anthropic-coding-plan`, the coding-plan passthrough; override `GW_ROUTE=/anthropic` for the API-key route) while still setting only `ANTHROPIC_BASE_URL`. |
 
-### FR-5: Client wrapper (`res/scripts/claude-gw.sh`)
+### FR-5: Client wrapper (`res/scripts/access/claude-gw.sh`)
 
 | ID | Requirement |
 |----|-------------|

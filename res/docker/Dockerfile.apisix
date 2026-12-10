@@ -47,7 +47,7 @@ COPY res/scripts/usefulness /usr/local/apisix/usefulness
 # (swap the logo asset, retitle "APISIX Dashboard"). The script fails the build
 # if the upstream bundle layout changes, so an un-rebranded image cannot ship.
 COPY res/docker/apisix-ui/workspace-ci-logo.svg /opt/apisix-ui/workspace-ci-logo.svg
-COPY res/scripts/patch-apisix-ui.sh /opt/apisix-ui/patch-apisix-ui.sh
+COPY res/scripts/lifecycle/patch-apisix-ui.sh /opt/apisix-ui/patch-apisix-ui.sh
 RUN bash /opt/apisix-ui/patch-apisix-ui.sh
 
 EXPOSE 9080 9443 9100

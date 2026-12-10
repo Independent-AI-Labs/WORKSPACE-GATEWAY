@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # tests/integration/test_recalc_costs_run.sh
-# Black-box test of res/scripts/recalc-costs.sh against the running stack.
+# Black-box test of res/scripts/cost/recalc-costs.sh against the running stack.
 # Default: dry run over a 5-row batch (writes nothing).
 # RECALC_APPLY=1: also applies the small batch (verified backup) and then
 # re-runs to prove idempotent convergence. Uses the full safety path the
@@ -26,7 +26,7 @@ if [ -f "$REPO_ROOT/.env" ]; then
 fi
 
 PODMAN_BIN="${PODMAN_BIN:-${PODMAN_PATH:-podman}}"
-RECALC="$REPO_ROOT/res/scripts/recalc-costs.sh"
+RECALC="$REPO_ROOT/res/scripts/cost/recalc-costs.sh"
 LIMIT="${1:-${RECALC_LIMIT:-5}}"
 APPLY="${2:-${RECALC_APPLY:-0}}"
 if [ "$#" -ge 2 ]; then

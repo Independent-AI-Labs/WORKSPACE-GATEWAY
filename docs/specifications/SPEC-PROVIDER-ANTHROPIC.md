@@ -31,9 +31,9 @@
 - [`conf/providers/workspace-gw-anthropic-api-key.yaml`](../../conf/providers/workspace-gw-anthropic-api-key.yaml): API-key provider
 - [`conf/providers/workspace-gw-anthropic-coding-plan-passthrough.yaml`](../../conf/providers/workspace-gw-anthropic-coding-plan-passthrough.yaml): coding-plan provider
 - [`res/opencode-plugin/workspace-gateway-anthropic-plan.ts`](../../res/opencode-plugin/workspace-gateway-anthropic-plan.ts): thin client-side wrapper engine
-- [`res/scripts/opencode-client-lib.sh`](../../res/scripts/opencode-client-lib.sh): login/plugin registration (`register_auth_plugin`)
-- [`res/scripts/opencode-anthropic-max.sh`](../../res/scripts/opencode-anthropic-max.sh): community-plugin installer (built-in alternate)
-- [`res/scripts/claude-gw.sh`](../../res/scripts/claude-gw.sh): client wrapper
+- [`res/scripts/access/opencode-client-lib.sh`](../../res/scripts/access/opencode-client-lib.sh): login/plugin registration (`register_auth_plugin`)
+- [`res/scripts/access/opencode-anthropic-max.sh`](../../res/scripts/access/opencode-anthropic-max.sh): community-plugin installer (built-in alternate)
+- [`res/scripts/access/claude-gw.sh`](../../res/scripts/access/claude-gw.sh): client wrapper
 
 ---
 
@@ -233,7 +233,7 @@ repository's TUI-addable path. Its provider-sync `/opencode` block carries
 `auth_type: passthrough` plus a route-less `client_oauth` method (section
 3.2); `make setup-providers` runs the login flow, which registers a
 per-provider plugin wrapper for it (`register_auth_plugin` in
-`res/scripts/opencode-client-lib.sh` dispatches on the method's `flow`).
+`res/scripts/access/opencode-client-lib.sh` dispatches on the method's `flow`).
 
 The generated wrapper is a one-line OpenCode plugin at
 `<opencode-config-dir>/plugin/wg-auth-<provider-id>.ts`:
@@ -283,7 +283,7 @@ three adaptations; run via `make plugin-test`.
 
 The built-in OpenCode `anthropic` provider may instead be used with the
 community plugin directly, installed by
-`res/scripts/opencode-anthropic-max.sh` (target `make setup-anthropic-max`):
+`res/scripts/access/opencode-anthropic-max.sh` (target `make setup-anthropic-max`):
 
 - Pins the plugin spec (`@ex-machina/opencode-anthropic-auth@<version>`)
   into the OpenCode `plugin` array, idempotently, preserving unrelated
@@ -311,14 +311,14 @@ route-less `client_oauth` method (research F6 / section 3.2).
 
 Modeled on [SPEC-PROVIDER-SYNC](SPEC-PROVIDER-SYNC.md) FR-1.3/FR-5.7, the
 `client_oauth` flow is the only route-less method flow today; the login
-script (`res/scripts/opencode-client-lib.sh` `register_auth_plugin`)
+script (`res/scripts/access/opencode-client-lib.sh` `register_auth_plugin`)
 dispatches on the first method's `flow`, selecting the Anthropic plan engine
 for `client_oauth` and the gateway-exec engine otherwise. The built-in
 alternate path remains wired entirely by `make setup-anthropic-max`.
 
 ## 6. Client wrapper
 
-`res/scripts/claude-gw.sh` (REQ FR-5): sets
+`res/scripts/access/claude-gw.sh` (REQ FR-5): sets
 `ANTHROPIC_BASE_URL` (default
 `http://localhost:9080/anthropic-coding-plan`, overridable via
 `GW_BASE_URL`/`GW_ROUTE`), execs `claude`. No credential env is set or unset

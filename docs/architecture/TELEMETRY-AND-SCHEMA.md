@@ -1,6 +1,7 @@
 # Telemetry and ClickHouse Schema
 
-Two write paths plus a materialized view, with conversation bodies isolated
+Two request-time write paths plus a materialized view (and offline
+scoring jobs, below), with conversation bodies isolated
 in a dedicated table (REQ-SECURITY-HARDENING FR-3). Diagram:
 [`README.md` ClickHouse Tables](../../README.md#clickhouse-tables).
 
@@ -16,7 +17,7 @@ graph LR
     MV --> BL[billing_ledger]
 ```
 
-Backfill path: `res/scripts/migrate-opencode-stats.sh` writes historical
+Backfill path: `res/scripts/telemetry/migrate-opencode-stats.sh` writes historical
 opencode SQLite stats into the tables with `ocm_`/`ocr_` event ids and
 `client_type='migrated'`; ledger rows flow through the same MV. Details:
 [SPEC-STATS-MIGRATION](../specifications/SPEC-STATS-MIGRATION.md).
@@ -78,7 +79,7 @@ Written by Vector. Full request/response metadata and identity columns,
 **no bodies** (split migration `000010`). Join key: **`request_id`**.
 
 Key columns: `event_id`, `request_id`, `model`, `status`, token fields
-(often 0 for SSE in this table), `timestamp`.
+(often 0 for SSE in this table), `purpose` (migration `000019`), `timestamp`.
 
 ### request_bodies
 
@@ -109,6 +110,13 @@ is the upstream-reported value kept as metadata and never billed. The five
 (`cost_calc.cost_breakdown`), written at ingest and backfilled by
 `recalc-costs.sh`; they sum to `cost`. Authoritative usage for billing.
 
+Delivery and scoring columns: `ttft_first_byte_ms`, `ttft_content_ms`,
+`duration_ms`, `buffered` (`000018`: single-burst SSE delivery, so speed panels
+separate that cohort), `purpose` (`000019`: from `X-Gateway-Purpose`;
+`moderation`, `benchmark`, and `utility` traffic is excluded from experience
+and performance panels), and `provider_refused` (`000023`: provider
+content-filter refusal).
+
 ### billing_ledger
 
 Populated by **`billing_ledger_mv`** on every `usage_log` INSERT.
@@ -122,19 +130,50 @@ v2 totals-job target. Empty today.
 ### cost_recalc_audit
 
 Append-only audit of historical revaluation by
-[`res/scripts/recalc-costs.sh`](../../res/scripts/recalc-costs.sh): one row per
+[`res/scripts/cost/recalc-costs.sh`](../../res/scripts/cost/recalc-costs.sh): one row per
 correction (cost change and/or provider_id backfill) with `event_id`,
 `provider_id` (old), `new_provider_id` (resolved), `model`, `old_cost`,
-`new_cost`, `old_source`, and `run_id`. Never deleted; 13-month TTL. Written
-before the corresponding `usage_log` mutation. Providers are resolved only
+`new_cost`, `old_source`, and `run_id`. The script never deletes rows;
+ClickHouse expires them after a 13-month TTL. Written before the
+corresponding `usage_log` mutation. Providers are resolved only
 through the explicit route/alias map in `cost_calc`
 (`ROUTE_PROVIDERS`/`PROVIDER_ALIASES`/`resolve_provider`), with no other
 provider consulted.
 
+### request_signals
+
+Written by the nightly usefulness cruncher
+(`res/scripts/telemetry/crunch-usefulness.sh`, `gateway-usefulness-crunch.timer`).
+One row per request: follow-up flag, profanity and frustration hits, guard
+blocks and rules, user rejections, rule denials, and the dictionary version.
+
+### session_model_facts
+
+Derived per (session, model) inputs for the Model Experience tier list:
+turns, follow-up and rejected turns, friction, streams, cancels, aborts,
+transitions, switches away, `refused` (`000024`), and censoring flags
+(migration `000020`). Rebuilt by `res/scripts/telemetry/build-session-facts.sh` (shadow
+table + atomic swap) after each nightly crunch and by the weekly
+`gateway-score-refit.timer`.
+
+### scoring_model_weights
+
+Fitted weights and the stored empirical-Bayes prior (migrations
+`000021`/`000022`), written by `res/scripts/telemetry/fit-score-model.py`. The retention
+fit is retired; the serving tier list computes quality risk in SQL and does
+not read these weights.
+
+### model_registry
+
+Queryable copy of `conf/model-registry.yaml` plus provider `local: true`
+flags (`is_local`), written by `make gw-sync-model-registry`. Backs the
+Grafana `include_local` toggle.
+
 ## Retention: tiered compression, no deletion
 
-No table carries a delete TTL (migration `000011` removed the 13-month
-retention; REQ-SECURITY-HARDENING FR-4). Tables use storage policy `tiered`
+Telemetry tables carry no delete TTL (migration `000011` replaced the 13-month
+retention; REQ-SECURITY-HARDENING FR-4); `cost_recalc_audit` keeps its own
+13-month TTL. Tables use storage policy `tiered`
 ([`conf/clickhouse-storage-tiering.xml`](../../conf/clickhouse-storage-tiering.xml)):
 parts move to the `archive` volume and recompress `CODEC ZSTD(3)` (bodies at
 6 months, metadata at 12/18). Cost is controlled by compression and monitored
@@ -143,7 +182,7 @@ copied out to `/mnt/ws-backup/workspace-gateway` (`GW_BACKUP_DIR`), keeping the
 newest `GW_BACKUP_KEEP` archives (default 5). The container-local `backups`
 disk is the
 `BACKUP DATABASE ... TO Disk('backups', ...)` target (also used by
-`res/scripts/recalc-costs.sh`); ClickHouse 24.8 gates the Disk engine behind
+`res/scripts/cost/recalc-costs.sh`); ClickHouse 24.8 gates the Disk engine behind
 `<backups><allowed_disk>backups</allowed_disk></backups>` in
 [`conf/clickhouse-storage-tiering.xml`](../../conf/clickhouse-storage-tiering.xml).
 
@@ -167,25 +206,31 @@ throw threshold.
 **Files:** `conf/sql/migrations/NNNNNN_*.up.sql` / `.down.sql`
 **Tracking:** `schema_migrations` table (MergeTree engine)
 **Orchestration:** compose `migrate` service (authenticates as `migrator`)
-after `init.sql` in Ansible; `make ch-migrate`, `make ch-migrate-status`
+after `clickhouse-init.sql`, both run by `res/scripts/lifecycle/gateway-apply.sh` at
+the end of every lifecycle target; `make ch-migrate`, `make ch-migrate-status`,
+`make ch-migrate-force V=N`
 
-Init SQL alone is insufficient across volume restarts; Ansible reapplies
-`clickhouse-init.sql` and migrate runs pending versions. `000012` adds
-`cache_write_tokens` to `usage_log`/`billing_ledger`, recreates
+Init SQL alone is insufficient across volume restarts; `gateway-apply.sh`
+reapplies `clickhouse-init.sql` and migrate runs pending versions. `000012`
+adds `cache_write_tokens` to `usage_log`/`billing_ledger`, recreates
 `billing_ledger_mv`, and creates `cost_recalc_audit`. `000016` adds the five
-per-category `cost_*` columns to `usage_log`.
+per-category `cost_*` columns to `usage_log`. `000017` creates `service_log`.
+`000018`-`000024` add the scoring schema: `buffered`, `purpose`,
+`session_model_facts`, `scoring_model_weights` (+ EB prior),
+`usage_log.provider_refused`, and `session_model_facts.refused`.
 
 ## Billing Totals
 
-`res/scripts/billing-totals.sh`: daily gateway-side totals from `request_log`
+`res/scripts/cost/billing-totals.sh`: daily gateway-side totals from `request_log`
 (`ops_admin` auth) plus the storage-growth budget warning. Upstream API
 comparison deferred. See [`OPEN-ISSUES.md`](OPEN-ISSUES.md).
 
 ## Grafana
 
-31+ panels across 5 dashboards (incl. `gateway-model-experience` with the
-Usefulness Score + friction telemetry and `gateway-model-performance` with
-speed/reliability/waste, REQ-USEFULNESS-TELEMETRY). Authoritative spec:
+33 panels across 5 dashboards (incl. `gateway-model-experience` with the
+quality-risk tier list + friction telemetry and `gateway-model-performance`
+with speed/reliability/waste/throughput, REQ-USEFULNESS-TELEMETRY), plus
+storage-growth and backup-freshness alert rules. Authoritative spec:
 [`SPEC-DASHBOARD.md`](../specifications/SPEC-DASHBOARD.md). Joins use
 `request_id` (not ASOF on key_id + timestamp). The ClickHouse datasource
 runs as `grafana_ro`  -  dashboards never reference body columns (test-enforced).

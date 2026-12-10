@@ -19,8 +19,8 @@
 - [`conf/sql/clickhouse-init.sql`](../../conf/sql/clickhouse-init.sql): destination schema (ground truth)
 - [REQ-BILLING-TELEMETRY](REQ-BILLING-TELEMETRY.md): owner of `usage_log` / `request_log` live write paths
 - [TELEMETRY-AND-SCHEMA](../architecture/TELEMETRY-AND-SCHEMA.md): pipeline overview; `billing_ledger_mv` behavior
-- [`res/scripts/fix-opencode-empty-parts.sh`](../../res/scripts/fix-opencode-empty-parts.sh): prior art reading the same SQLite source
-- [`res/scripts/dedupe-model-history.sh`](../../res/scripts/dedupe-model-history.sh): prior art for ClickHouse mutation scripts
+- [`res/scripts/access/fix-opencode-empty-parts.sh`](../../res/scripts/access/fix-opencode-empty-parts.sh): prior art reading the same SQLite source
+- [`res/scripts/cost/dedupe-model-history.sh`](../../res/scripts/cost/dedupe-model-history.sh): prior art for ClickHouse mutation scripts
 
 ---
 
@@ -35,7 +35,7 @@ that history visible in the existing Grafana cost/usage dashboards and in
 
 ### 1.2 Scope
 **This document OWNS the requirements for:**
-- The one-shot migrator script `res/scripts/migrate-opencode-stats.sh`
+- The one-shot migrator script `res/scripts/telemetry/migrate-opencode-stats.sh`
 - Field mapping rules from SQLite `message`/`session` to ClickHouse
   `usage_log` / `request_log`
 - Duplicate-detection identity (source-side content dedup + ClickHouse-side
@@ -137,7 +137,7 @@ that history visible in the existing Grafana cost/usage dashboards and in
 
 | Item | Status | Evidence |
 |------|--------|----------|
-| `res/scripts/migrate-opencode-stats.sh` | Implemented | fixture pass 88/88 (2026-09-21, incl. provider-scoped models.dev pricing, provider alias canonicalization, `cache_write_tokens`, gateway-route `uri`, dry-run diff, `--force` gate) |
+| `res/scripts/telemetry/migrate-opencode-stats.sh` | Implemented | fixture pass 88/88 (2026-09-21, incl. provider-scoped models.dev pricing, provider alias canonicalization, `cache_write_tokens`, gateway-route `uri`, dry-run diff, `--force` gate) |
 | Fixture test | Implemented | [`tests/test_migrate_opencode_stats.sh`](../../tests/test_migrate_opencode_stats.sh): isolation (FR-5), field map (AC-3), idempotency (AC-1/2), models.dev pricing, provider alias, dry-run diff, rerun gate (FR-4.6), rehearsal (AC-5) |
 | ClickHouse schema | Already sufficient | [`conf/sql/clickhouse-init.sql`](../../conf/sql/clickhouse-init.sql) needs no change |
 | Production run against dev ClickHouse | Complete | 62,157 rows re-migrated (2026-08-28) via the FR-4.6 reset procedure with computed pricing: cost_source upstream $999.30 (34,329 rows) + computed $893.98 (21,291 rows) + unknown 6,535 (free-tier/unlisted); second `--force` pass idempotent; plain rerun aborts at the gate; backups under `backups/2026-08-28-pre-pricing-rerun/`, `-pricing-rerun/` |

@@ -12,7 +12,7 @@ if [ -n "${SHG_SCRIPT_PATH:-}" ]; then
 fi
 SCRIPT_DIR="$(cd "$(dirname "$_SELF")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-SCRIPT="$REPO_ROOT/res/scripts/fix-model-attribution.sh"
+SCRIPT="$REPO_ROOT/res/scripts/cost/fix-model-attribution.sh"
 OPS="$REPO_ROOT/conf/sql/ops/fix-model-attribution"
 MAKEFILE="$REPO_ROOT/Makefile"
 UNIT="$REPO_ROOT/res/systemd/templates/gateway-model-attribution-check.service.j2"

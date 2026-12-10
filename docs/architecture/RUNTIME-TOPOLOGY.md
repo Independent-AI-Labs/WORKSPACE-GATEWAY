@@ -1,7 +1,8 @@
 # Runtime Topology
 
-Eight long-running services plus a one-shot `migrate` job on five
-per-function bridge networks (REQ-SECURITY-HARDENING FR-6). Flow diagrams:
+Seven long-running services plus a one-shot `migrate` job on five
+per-function bridge networks (REQ-SECURITY-HARDENING FR-6), plus the external
+`gw-edge`, `gw-metrics-prod`, and `dataops_default` bridges. Flow diagrams:
 [`README.md`](../../README.md) (Architecture, Plugins, Configuration).
 
 ## Runtime services
@@ -36,6 +37,8 @@ http-logger target).
 ## Service inventory
 
 Source of truth: [`res/docker/docker-compose.yml`](../../res/docker/docker-compose.yml).
+Third-party images are pinned by `@sha256` digest there; the tags below are
+informational.
 
 | Service | Image | Container ports | Host ports | Networks | Purpose |
 |---------|-------|-----------------|------------|----------|---------|
@@ -46,7 +49,7 @@ Source of truth: [`res/docker/docker-compose.yml`](../../res/docker/docker-compo
 | Vector | `timberio/vector:0.40.0-debian` | 8080 | *(none  -  podman exec)* | gw-ch, gw-ingest | http-logger ingest |
 | OpenBao | custom `Dockerfile.openbao` | 8200 | *(none  -  podman exec)* | gw-secrets | Virtual key KV |
 | Prometheus | `prom/prometheus:v3.13.1` | 9090 | *(none  -  podman exec)* | gw-metrics | Scrapes `apisix:9100` |
-| Grafana | `grafana/grafana-oss:13.0.2` | 3000 | **127.0.0.1:3030** | gw-ch, gw-metrics | 5 dashboards, growth alerting |
+| Grafana | `grafana/grafana-oss:13.0.2` | 3000 | **127.0.0.1:3030** | gw-ch, gw-metrics, gw-metrics-prod, gw-edge (10.99.60.3) | 5 dashboards, storage-growth + backup-freshness alerts |
 
 Prod stack mirrors this with its own subnets and ports 9081/9444/8124
 ([`docker-compose.prod.yml`](../../res/docker/docker-compose.prod.yml));
@@ -72,9 +75,13 @@ Static subnets (dev / prod):
   apisix, vector, grafana, migrate
 - **gw-etcd** (10.99.20.0/24 / 10.99.120.0/24): apisix, etcd
 - **gw-secrets** (10.99.30.0/24 / 10.99.130.0/24): apisix, openbao (aliased `gateway-openbao`)
-- **gw-metrics** (10.99.40.0/24 / 10.99.140.0/24): apisix, prometheus, grafana
-- **gw-ingest** (10.99.50.0/24 / 10.99.150.0/24): apisix, vector
+- **gw-metrics** (10.99.40.0/24 / prod: none, see `gw-metrics-prod`): apisix, prometheus, grafana
+- **gw-ingest** (10.99.50.0/24 / 10.99.140.0/24): apisix, vector
 - **dataops_default** (external): APISIX dual-homed for shared services
+- **gw-edge** (external, 10.99.60.0/24): Grafana (.3) and the WORKSPACE-CI
+  edge proxy (.2); see [RUNBOOK-EDGE-PROXY](../runbooks/RUNBOOK-EDGE-PROXY.md)
+- **gw-metrics-prod** (external, 10.99.150.0/24): shared bridge so dev Grafana
+  reaches the prod ClickHouse
 
 ClickHouse user `HOST` restrictions are derived from these subnets
 ([clickhouse-provision.sh](../../res/docker/clickhouse-provision.sh)).
@@ -84,16 +91,19 @@ cosocket hostname resolution inside the container network.
 
 ## Volumes
 
-| Volume | Purpose |
-|--------|---------|
-| `clickhouse-data` | ClickHouse data (hot volume + `arch_store/` archive volume) |
-| `etcd-data` | etcd route store |
-| `openbao-data` | OpenBao file storage |
-| `prometheus-data` | Prometheus TSDB |
-| `grafana-data` | Grafana state |
+| Volume / mount | Purpose |
+|----------------|---------|
+| `clickhouse-data` (`docker_clickhouse-data`) | ClickHouse data (hot volume + `arch_store/` archive volume) |
+| `~/.local/share/gateway-secrets/etcd` (bind mount) | etcd route store, on the LUKS-encrypted root |
+| `~/.local/share/gateway-secrets/openbao` (bind mount) | OpenBao file storage, on the LUKS-encrypted root |
+| `prometheus-data` (`docker_prometheus-data`) | Prometheus TSDB |
+| `grafana-data` (`docker_grafana-data`) | Grafana state |
 
-Ordinary Gateway lifecycle commands preserve these persistent volumes.
-Nightly backups land on `/mnt/ws-backup` (see
+Ordinary Gateway lifecycle commands preserve these volumes and mounts. The
+prod stack keeps OpenBao and etcd in named volumes (`prod-openbao-data`,
+`prod-etcd-data`).
+Nightly backups (02:30) land under `GW_BACKUP_DIR` (default
+`/mnt/ws-backup/workspace-gateway`; see
 [RUNBOOK-SECRETS](../runbooks/RUNBOOK-SECRETS.md)).
 
 ## Observability

@@ -87,7 +87,7 @@ assert_eq "OpenBao build image pull_policy is never" "never" "$OPENBAO_PULL_POLI
 
 # Per-service cold starts must use --no-deps so podman-compose cannot tear down
 # the shared project pod and every container in it.
-UP_SH="$REPO_ROOT/res/scripts/gateway-compose-up.sh"
+UP_SH="$REPO_ROOT/res/scripts/lifecycle/gateway-compose-up.sh"
 UP_CALLS=$(grep -c 'up -d' "$UP_SH") || UP_CALLS=0
 NODEPS_CALLS=$(grep -c 'up -d --no-deps' "$UP_SH") || NODEPS_CALLS=0
 assert_eq "every cold-start up uses --no-deps" "$UP_CALLS" "$NODEPS_CALLS"

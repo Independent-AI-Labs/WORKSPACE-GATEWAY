@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # tests/scripts/test_gateway_key.sh
-# Checks the unified key CLI surface (res/scripts/gateway-key.sh) without a
+# Checks the unified key CLI surface (res/scripts/access/gateway-key.sh) without a
 # running OpenBao: help, argument validation, and the Makefile dispatcher.
 
 _SELF="${BASH_SOURCE[0]}"
@@ -10,7 +10,7 @@ if [ -n "${SHG_SCRIPT_PATH:-}" ]; then
     _SELF="$SHG_SCRIPT_PATH"
 fi
 REPO_ROOT="$(cd "$(dirname "$_SELF")/../.." && pwd)"
-CLI="$REPO_ROOT/res/scripts/gateway-key.sh"
+CLI="$REPO_ROOT/res/scripts/access/gateway-key.sh"
 TMP_OUT="$(mktemp)"
 trap 'rm -f "$TMP_OUT"' EXIT
 

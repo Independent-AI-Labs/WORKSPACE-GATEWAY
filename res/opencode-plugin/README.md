@@ -133,4 +133,4 @@ under the gateway provider id.
 - Keep tests on `bun:test`; do not convert them to Node's test runner.
 - Do not modify `projects/opencode` to make this plugin build.
 - Do not add an inline Python, Perl, or Node callback server to
-  `res/scripts/opencode-provider-login.sh`.
+  `res/scripts/access/opencode-provider-login.sh`.

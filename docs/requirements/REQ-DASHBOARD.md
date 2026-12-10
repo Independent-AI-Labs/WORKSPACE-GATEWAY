@@ -69,7 +69,7 @@ performance acceptable, (5) is the gateway itself healthy.
 
 | ID | Requirement |
 |----|-------------|
-| FR-1.1 | The system SHALL provide exactly 5 dashboards: `gateway-cost-usage` (4 CH panels: ids 3, 15, 8, 46), `gateway-ops-health` (11 panels: ids 1, 2, 4, 5, 7, 10, 11, 12, 14, 50, 51  -  7 CH + 4 Prom; p50/p51 storage footprint per REQ-SECURITY-HARDENING FR-4.3), `gateway-cost-leaderboard` (4 CH stat panels: ids 20, 21 podium + 22, 23 runner-ups), `gateway-model-experience` (6 CH panels: ids 34, 37, 40, 42, 43, 47; satisfaction signals, Usefulness Score + score cards, friction: behavioral requirements owned by REQ-USEFULNESS-TELEMETRY), and `gateway-model-performance` (6 CH panels: ids 30, 31, 36, 44, 45, 48; speed, cancel/abort, waste, TTFT: owned by REQ-USEFULNESS-TELEMETRY). |
+| FR-1.1 | The system SHALL provide exactly 5 dashboards: `gateway-cost-usage` (4 CH panels: ids 3, 15, 8, 46), `gateway-ops-health` (11 panels: ids 1, 2, 4, 5, 7, 10, 11, 12, 14, 50, 51  -  7 CH + 4 Prom; p50/p51 storage footprint per REQ-SECURITY-HARDENING FR-4.3), `gateway-cost-leaderboard` (4 CH stat panels: ids 20, 21 podium + 22, 23 runner-ups), `gateway-model-experience` (7 CH panels: ids 51, 40, 37, 42, 34, 43, 50; tier list, quality risk, session depth, friction, rejection strings, guard rules: behavioral requirements owned by REQ-USEFULNESS-TELEMETRY), and `gateway-model-performance` (7 CH panels: ids 30, 44, 31, 48, 36, 45, 49; prefill/decode speed, stream reliability, TTFT, waste, per-response averages, non-stream throughput: owned by REQ-USEFULNESS-TELEMETRY). |
 | FR-1.2 | All 5 dashboards MUST open with time range `now-90d` to `now` and a 5-second refresh. |
 | FR-1.3 | Panel types MUST be: 3=stat, 15=timeseries, 8=bargauge, 46=piechart, 1=stat, 4=stat, 2=stat, 5=timeseries, 7=piechart, 13=timeseries, 14=timeseries, 9=timeseries, 10=bargauge, 11=timeseries, 12=timeseries, 50=bargauge, 51=bargauge, 20=stat, 21=stat, 22=stat, 23=stat; usefulness panels per its own REQ. |
 
@@ -184,7 +184,7 @@ restart-persistent metrics, Prometheus for instantaneous rates/percentiles.)
 
 | Item | Status | Evidence |
 |------|--------|----------|
-| FR-1.1 5 dashboards / 31 panels | Implemented | conf/grafana/dashboards/*.json (4+11+4+6+6 panels; experience: score/score-cards/rejection/friction, performance: prefill/decode speeds split p30/p44 + reliability + TTFT + waste + completed-response averages; ops-health p50/p51 storage footprint lands with REQ-SECURITY-HARDENING) |
+| FR-1.1 5 dashboards / 33 panels | Implemented | conf/grafana/dashboards/*.json (4+11+4+7+7 panels; experience: tier list p51 + quality risk p40/p50 (score cards p47 retired) + session depth + rejection + friction + guard rules, performance: prefill/decode speeds split p30/p44 + reliability + TTFT + waste + completed-response averages + non-stream throughput p49; ops-health p50/p51 storage footprint lands with REQ-SECURITY-HARDENING) |
 | FR-1.2 time range & refresh | Implemented | each dashboard: `now-90d`→`now`, `5s` |
 | FR-2.x datasource split | Implemented | 27 CH + 4 Prom panels across dashboards |
 | FR-3.x template variables | Implemented | `api_key` + `model` in all 5 dashboards |

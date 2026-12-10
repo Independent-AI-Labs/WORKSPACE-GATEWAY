@@ -72,12 +72,12 @@ for unit in gateway-usefulness-crunch gateway-ch-backup gateway-model-attributio
 done
 # The backup script must consume PODMAN_PATH (not a bare `podman`).
 assert_eq "gateway-ch-backup.sh honours PODMAN_PATH" "true" \
-    "$(has_in 'PODMAN="${PODMAN:-${PODMAN_PATH:-podman}}"' "$REPO_ROOT/res/scripts/gateway-ch-backup.sh")"
+    "$(has_in 'PODMAN="${PODMAN:-${PODMAN_PATH:-podman}}"' "$REPO_ROOT/res/scripts/lifecycle/gateway-ch-backup.sh")"
 
 # Destination and retention are required configuration (REQ-SECURITY-HARDENING
 # FR-4.5/FR-4.6): the job reads the one destination from .env and carries no
 # built-in path.
-BACKUP_SH="$REPO_ROOT/res/scripts/gateway-ch-backup.sh"
+BACKUP_SH="$REPO_ROOT/res/scripts/lifecycle/gateway-ch-backup.sh"
 assert_eq "gateway-ch-backup.sh requires GW_BACKUP_DIR" "true" \
     "$(has_in 'GW_BACKUP_DIR:?GW_BACKUP_DIR not set' "$BACKUP_SH")"
 assert_eq "gateway-ch-backup.sh requires GW_BACKUP_KEEP" "true" \
@@ -97,7 +97,7 @@ CRUNCH_UNIT="$TEMPLATES/gateway-usefulness-crunch.service.j2"
 assert_eq "crunch unit runs at Nice=19" "true" "$(has_in 'Nice=19' "$CRUNCH_UNIT")"
 assert_eq "crunch unit uses idle I/O scheduling" "true" "$(has_in 'IOSchedulingClass=idle' "$CRUNCH_UNIT")"
 assert_eq "crunch unit spills to ws-fast tmp" "true" "$(has_in 'Environment=TMPDIR=/mnt/ws-fast/tmp' "$CRUNCH_UNIT")"
-assert_eq "crunch unit rebuilds session facts nightly (tier list stays current)" "true" "$(has_in 'ExecStartPost={{ project_root }}/res/scripts/build-session-facts.sh' "$CRUNCH_UNIT")"
+assert_eq "crunch unit rebuilds session facts nightly (tier list stays current)" "true" "$(has_in 'ExecStartPost={{ project_root }}/res/scripts/telemetry/build-session-facts.sh' "$CRUNCH_UNIT")"
 assert_eq "healthcheck timer cadence is 5 minutes" "true" \
     "$(has_in 'OnCalendar=\*:0/5' "$TEMPLATES/gateway-compose-healthcheck.timer.j2")"
 
@@ -112,7 +112,7 @@ done
 # + fit weights. No podman involved (CH HTTP + uv), so no PODMAN_PATH.
 REFIT_UNIT="$TEMPLATES/gateway-score-refit.service.j2"
 assert_eq "score-refit service template exists" "1" "$(file_exists "$REFIT_UNIT")"
-assert_eq "score-refit runs the refit wrapper" "true" "$(has_in 'res/scripts/refit-score.sh' "$REFIT_UNIT")"
+assert_eq "score-refit runs the refit wrapper" "true" "$(has_in 'res/scripts/telemetry/refit-score.sh' "$REFIT_UNIT")"
 assert_eq "score-refit loads .env" "true" "$(has_in 'EnvironmentFile={{ project_root }}/\.env' "$REFIT_UNIT")"
 assert_eq "score-refit is Type=oneshot" "true" "$(has_in 'Type=oneshot' "$REFIT_UNIT")"
 assert_eq "score-refit has no NoNewPrivileges directive" "0" "$(count_in '^NoNewPrivileges=' "$REFIT_UNIT")"
@@ -123,30 +123,30 @@ assert_eq "score-refit spills to ws-fast tmp" "true" "$(has_in 'Environment=TMPD
 assert_eq "score-refit timer is weekly" "true" \
     "$(has_in 'OnCalendar=Sun \*-\*-\* 03:00:00' "$TEMPLATES/gateway-score-refit.timer.j2")"
 assert_eq "refit wrapper rebuilds facts before fitting" "true" \
-    "$(has_in 'build-session-facts.sh' "$REPO_ROOT/res/scripts/refit-score.sh")"
+    "$(has_in 'build-session-facts.sh' "$REPO_ROOT/res/scripts/telemetry/refit-score.sh")"
 assert_eq "provisioning registers the score-refit unit" "true" \
-    "$(has_in 'gateway-score-refit.service' "$REPO_ROOT/res/scripts/gateway-systemd.sh")"
+    "$(has_in 'gateway-score-refit.service' "$REPO_ROOT/res/scripts/lifecycle/gateway-systemd.sh")"
 assert_eq "provisioning enables the score-refit timer" "true" \
-    "$(has_in 'gateway-score-refit.timer' "$REPO_ROOT/res/scripts/gateway-systemd.sh")"
+    "$(has_in 'gateway-score-refit.timer' "$REPO_ROOT/res/scripts/lifecycle/gateway-systemd.sh")"
 
 # Provider-sync forward-fill guard (SPEC-COST-CALC): hourly pricing refresh +
 # unpriced-traffic detection so billed cost never lapses to unknown without logging.
 PSYNC_UNIT="$TEMPLATES/gateway-provider-sync.service.j2"
 assert_eq "provider-sync service template exists" "1" "$(file_exists "$PSYNC_UNIT")"
-assert_eq "provider-sync runs the sync+guard wrapper" "true" "$(has_in 'res/scripts/sync-providers.sh' "$PSYNC_UNIT")"
+assert_eq "provider-sync runs the sync+guard wrapper" "true" "$(has_in 'res/scripts/telemetry/sync-providers.sh' "$PSYNC_UNIT")"
 assert_eq "provider-sync loads .env" "true" "$(has_in 'EnvironmentFile={{ project_root }}/\.env' "$PSYNC_UNIT")"
 assert_eq "provider-sync timer is hourly" "true" \
     "$(has_in 'OnCalendar=hourly' "$TEMPLATES/gateway-provider-sync.timer.j2")"
 assert_eq "provisioning registers the provider-sync unit" "true" \
-    "$(has_in 'gateway-provider-sync.service' "$REPO_ROOT/res/scripts/gateway-systemd.sh")"
+    "$(has_in 'gateway-provider-sync.service' "$REPO_ROOT/res/scripts/lifecycle/gateway-systemd.sh")"
 assert_eq "provisioning enables the provider-sync timer" "true" \
-    "$(has_in 'gateway-provider-sync.timer' "$REPO_ROOT/res/scripts/gateway-systemd.sh")"
+    "$(has_in 'gateway-provider-sync.timer' "$REPO_ROOT/res/scripts/lifecycle/gateway-systemd.sh")"
 assert_eq "Makefile exposes gw-refit-score" "true" "$(has_in '^gw-refit-score:' "$REPO_ROOT/Makefile")"
 
 # Deployment automation must render + enable the maintenance units (NFR-1.6).
 # Provisioning is a guard-compliant isolated script (no Ansible: it wraps
 # every task in an inline shell string that the inline-shell guard blocks).
-PROVISION="$REPO_ROOT/res/scripts/gateway-systemd.sh"
+PROVISION="$REPO_ROOT/res/scripts/lifecycle/gateway-systemd.sh"
 assert_eq "gateway-systemd.sh exists" "1" "$(file_exists "$PROVISION")"
 assert_eq "provisioning renders maintenance templates" "true" "$(has_in 'TEMPLATE_DIR/$1.j2' "$PROVISION")"
 assert_eq "provisioning fails on unrendered template tokens" "true" "$(has_in 'unrendered template token left' "$PROVISION")"
@@ -164,10 +164,10 @@ assert_eq "Makefile exposes gw-verify-pricing" "true" "$(has_in '^gw-verify-pric
 assert_eq "Makefile exposes gw-backup (runs the backup script)" "true" \
     "$(has_in '^gw-backup:.*' "$MAKEFILE")"
 assert_eq "Makefile gw-backup invokes gateway-ch-backup.sh" "true" \
-    "$(has_in 'res/scripts/gateway-ch-backup.sh' "$MAKEFILE")"
+    "$(has_in 'res/scripts/lifecycle/gateway-ch-backup.sh' "$MAKEFILE")"
 assert_eq "Makefile exposes gw-backup-status" "true" "$(has_in '^gw-backup-status:' "$MAKEFILE")"
 
-STATUS_SH="$REPO_ROOT/res/scripts/gateway-backup-status.sh"
+STATUS_SH="$REPO_ROOT/res/scripts/lifecycle/gateway-backup-status.sh"
 assert_eq "gateway-backup-status.sh exists" "1" "$(file_exists "$STATUS_SH")"
 assert_eq "gateway-backup-status.sh requires GW_BACKUP_DIR" "true" \
     "$(has_in 'GW_BACKUP_DIR:?GW_BACKUP_DIR not set' "$STATUS_SH")"
@@ -176,7 +176,7 @@ assert_eq "gateway-backup-status.sh requires GW_BACKUP_DIR" "true" \
 # the dev stack and recover with bounded `make gw-start` attempts. Regressions:
 # the recovery action drifting off the sanctioned make target, or the attempt
 # budget losing its 3-attempts / 5-minute bound.
-HC_SH="$REPO_ROOT/res/scripts/gateway-compose-healthcheck.sh"
+HC_SH="$REPO_ROOT/res/scripts/lifecycle/gateway-compose-healthcheck.sh"
 assert_eq "gateway-compose-healthcheck.sh exists" "1" "$(file_exists "$HC_SH")"
 assert_eq "healthcheck recovers via a bounded make target" "true" \
     "$(has_in 'make -C "${PROJECT_ROOT}" "${action}"' "$HC_SH")"
@@ -206,6 +206,6 @@ assert_eq "provisioning enables the healthcheck timer" "true" \
     "$(has_in 'gateway-compose-healthcheck.timer' "$PROVISION")"
 assert_eq "Makefile exposes gw-healthcheck" "true" "$(has_in '^gw-healthcheck:' "$MAKEFILE")"
 assert_eq "Makefile gw-healthcheck runs the script" "true" \
-    "$(has_in 'res/scripts/gateway-compose-healthcheck.sh' "$MAKEFILE")"
+    "$(has_in 'res/scripts/lifecycle/gateway-compose-healthcheck.sh' "$MAKEFILE")"
 
 summary

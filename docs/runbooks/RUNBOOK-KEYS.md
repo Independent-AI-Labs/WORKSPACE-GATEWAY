@@ -37,11 +37,11 @@ The unified dispatcher `make key ARGS='...'` wraps all four scripts plus
 
 ### 1. Issue a key
 
-Script: [`res/scripts/issue-key.sh`](../../res/scripts/issue-key.sh).
+Script: [`res/scripts/access/issue-key.sh`](../../res/scripts/access/issue-key.sh).
 Make target: `make issue-key`.
 
 ```bash
-bash res/scripts/issue-key.sh \
+bash res/scripts/access/issue-key.sh \
   --key-id vgw-alice-01 \
   --tenant acme \
   --user alice \
@@ -56,7 +56,7 @@ bash res/scripts/issue-key.sh \
 | `--user ID` | `agent` | User ID |
 | `--upstream-key KEY` | empty | Upstream API key; empty = gateway uses `OPENCODE_API_KEY` env |
 | `--pool NAME` | empty | Named upstream key pool; takes precedence over `--upstream-key` |
-| `--rate-limit-rpm N` | `100` | Per-key requests per window |
+| `--rate-limit-rpm N` | `100` | Per-key requests per window (stored and forwarded as a header; not enforced yet, see OPEN-ISSUES) |
 | `--rate-limit-window S` | `60` | RPM window seconds |
 | `--token-budget N` | `0` (unlimited) | Token budget per window |
 | `--cost-budget N` | `0` (unlimited) | Cost budget in cents per window |
@@ -69,11 +69,11 @@ The script POSTs the record to
 
 ### 2. List keys
 
-Script: [`res/scripts/list-keys.sh`](../../res/scripts/list-keys.sh).
+Script: [`res/scripts/access/list-keys.sh`](../../res/scripts/access/list-keys.sh).
 Make target: `make list-keys`.
 
 ```bash
-bash res/scripts/list-keys.sh
+bash res/scripts/access/list-keys.sh
 ```
 
 Prints a table of `KEY_ID / TENANT / USER / ACTIVE / CREATED` by LISTing
@@ -82,11 +82,11 @@ Prints a table of `KEY_ID / TENANT / USER / ACTIVE / CREATED` by LISTing
 
 ### 3. Revoke a key
 
-Script: [`res/scripts/revoke-key.sh`](../../res/scripts/revoke-key.sh).
+Script: [`res/scripts/access/revoke-key.sh`](../../res/scripts/access/revoke-key.sh).
 Make target: `make revoke-key KEY_ID=vgw-xxx`.
 
 ```bash
-bash res/scripts/revoke-key.sh vgw-alice-01
+bash res/scripts/access/revoke-key.sh vgw-alice-01
 ```
 
 Revocation is soft: the script reads the record, sets `active: false`, adds a
@@ -96,7 +96,7 @@ or OpenBao is unreachable.
 
 ### 4. Manage upstream key pools
 
-Script: [`res/scripts/pool-key.sh`](../../res/scripts/pool-key.sh).
+Script: [`res/scripts/access/pool-key.sh`](../../res/scripts/access/pool-key.sh).
 Make target: `make pool-key ARGS='...'`.
 
 Upstream pools are collections of API keys that can be shared by multiple
@@ -108,7 +108,7 @@ semantics and OpenBao record schema.
 #### 4.1 Create a pool
 
 ```bash
-bash res/scripts/pool-key.sh create kimi
+bash res/scripts/access/pool-key.sh create kimi
 ```
 
 Optional flags:
@@ -122,7 +122,7 @@ Optional flags:
 #### 4.2 Add a key to a pool
 
 ```bash
-bash res/scripts/pool-key.sh add kimi k1 sk-xxxxxxxxxxxxxxxx
+bash res/scripts/access/pool-key.sh add kimi k1 sk-xxxxxxxxxxxxxxxx
 ```
 
 `k1` is an arbitrary identifier for the key inside the pool. The same pool
@@ -132,15 +132,15 @@ rotation behavior.
 #### 4.3 List pools or a pool's keys
 
 ```bash
-bash res/scripts/pool-key.sh list          # all pool names
-bash res/scripts/pool-key.sh list kimi     # keys inside pool "kimi"
+bash res/scripts/access/pool-key.sh list          # all pool names
+bash res/scripts/access/pool-key.sh list kimi     # keys inside pool "kimi"
 ```
 
 #### 4.4 Enable or disable a key in a pool
 
 ```bash
-bash res/scripts/pool-key.sh disable kimi k1
-bash res/scripts/pool-key.sh enable kimi k1
+bash res/scripts/access/pool-key.sh disable kimi k1
+bash res/scripts/access/pool-key.sh enable kimi k1
 ```
 
 Disabling sets `active: false` in OpenBao and namespaces the gateway's
@@ -150,7 +150,7 @@ same in reverse.
 #### 4.5 Reset a pool
 
 ```bash
-bash res/scripts/pool-key.sh reset kimi
+bash res/scripts/access/pool-key.sh reset kimi
 ```
 
 Re-enables every key in the pool. Use this after an incident to clear
@@ -159,7 +159,7 @@ all hard disables and cooldowns.
 #### 4.6 Attach a pool to a virtual key
 
 ```bash
-bash res/scripts/issue-key.sh --key-id vgw-kimi-pool --pool kimi
+bash res/scripts/access/issue-key.sh --key-id vgw-kimi-pool --pool kimi
 # or
 make issue-key KEY_ID=vgw-kimi-pool POOL=kimi
 ```
@@ -170,7 +170,7 @@ exhausted`.
 
 ### 5. Show a key record (with its upstream mapping)
 
-Script: `res/scripts/gateway-key.sh show`.
+Script: `res/scripts/access/gateway-key.sh show`.
 Make target: `make key ARGS='show vgw-alice-01'`.
 
 ```bash
@@ -183,7 +183,7 @@ fields. Prints `(gateway OPENCODE_API_KEY)` when both mapping fields are empty.
 
 ### 6. Change a key's upstream mapping
 
-Script: `res/scripts/gateway-key.sh map`.
+Script: `res/scripts/access/gateway-key.sh map`.
 Make target: `make key ARGS='map ...'`.
 
 ```bash
@@ -206,7 +206,7 @@ podman exec gw-openbao curl -sS -H "X-Vault-Token: $OPENBAO_TOKEN" \
 
 ## Verification
 
-1. Issue a test key, then `bash res/scripts/list-keys.sh` shows it with
+1. Issue a test key, then `bash res/scripts/access/list-keys.sh` shows it with
    `ACTIVE=true`.
 2. Send a request on a federated route with
    `Authorization: Bearer vgw-<id>`; expect a non-401 response.
@@ -226,10 +226,10 @@ podman exec gw-openbao curl -sS -H "X-Vault-Token: $OPENBAO_TOKEN" \
 | `ERROR: OpenBao write failed` | OpenBao down or sealed | Check stack health; see [RUNBOOK-DEPLOYMENT](RUNBOOK-DEPLOYMENT.md) |
 | `curl exit 22` / 403 on any script | Wrong `OPENBAO_TOKEN` | Re-export from `.env`; token must match `conf/openbao.hcl` provisioning |
 | list-keys prints "No keys found" but keys exist | `OPENBAO_ADDR` points at the wrong endpoint (default is exec into `gw-openbao`; OpenBao publishes no host port) | Unset `OPENBAO_ADDR` or point it at a real remote endpoint |
-| Revoked key still works | `key_cache` shared dict TTL not yet expired | Wait for TTL or `restart apisix` |
+| Revoked key still works | `key_cache` shared dict TTL not yet expired | Wait for TTL or `make gw-restart-service SVC=apisix` |
 | `unknown option` from issue-key.sh | Unsupported flag | Only the flags in the table above are accepted |
 | revoke-key: `key not found` | Key ID typo or never issued | Verify with list-keys |
 | `pool not found` from pool-key.sh | Wrong pool name or OpenBao path | Use `pool-key.sh list` to see existing pools |
 | `key id already exists in pool` | Duplicate key id in the same pool | Choose a unique key id or remove the existing one |
 | `503 pool exhausted` on requests | All keys in the pool are disabled or the pool is empty | Check `pool-key.sh list <pool>`; run `pool-key.sh reset <pool>` or add keys |
-| Rotated key still receiving traffic after reset | In-memory `pool_state` cache still namespaced by old epoch | Wait for cache TTL or restart apisix |
+| Rotated key still receiving traffic after reset | In-memory `pool_state` cache still namespaced by old epoch | Wait for cache TTL or `make gw-restart-service SVC=apisix` |

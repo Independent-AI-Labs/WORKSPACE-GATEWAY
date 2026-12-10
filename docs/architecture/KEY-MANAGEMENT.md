@@ -1,7 +1,7 @@
 # Key Management (OpenBao)
 
-Virtual keys (`vgw-*`) for federated route; direct passthrough on
-`/opencode/*`. Decision flow diagram:
+Virtual keys (`vgw-*`) for the federated routes (`/opencode_federated/*`,
+`/kimi-federated/*`); direct passthrough on the other keyed routes. Decision flow diagram:
 [`README.md` Key Management](../../README.md#key-management).
 
 ## Architecture
@@ -74,7 +74,9 @@ Path: `secret/data/gateway/keys/<virtual_key>`
 
 Empty `upstream_key` -> resolver uses `OPENCODE_API_KEY` env.
 Non-empty `upstream_pool` -> resolver selects from the named upstream key
-pool (see below), taking precedence over both.
+pool (see below), taking precedence over both. `rate_limit_rpm` /
+`rate_limit_window` are forwarded as `X-Gateway-Rate-Limit-*` headers but not
+enforced: `limit-count` applies a fixed 100/60s per key hash.
 
 ## Upstream key pools (auto-rotation)
 
@@ -117,7 +119,7 @@ Management: `make key ARGS='pool ...'`
 (`create|add|remove|list|enable|disable|reset`), e.g.
 `make key ARGS='pool create kimi'` then
 `make key ARGS='pool add kimi k1 sk-...'`. The same operations run directly
-via `res/scripts/pool-key.sh`. Full operational procedures are in
+via `res/scripts/access/pool-key.sh`. Full operational procedures are in
 [`docs/runbooks/RUNBOOK-KEYS.md`](../runbooks/RUNBOOK-KEYS.md).
 Attach a pool to a virtual key at issue time with
 `make key ARGS='issue --key-id <id> --pool <name>'`, or change an existing
@@ -129,16 +131,16 @@ key with `make key ARGS='map <id> --pool <name>'` (which takes precedence over
 
 | Script | Make target |
 |--------|-------------|
-| `res/scripts/gateway-key.sh` | `make key ARGS='...'` (unified: issue, list, show, map, revoke, pool) |
-| `res/scripts/issue-key.sh` | `make issue-key` |
-| `res/scripts/list-keys.sh` | `make list-keys` |
-| `res/scripts/revoke-key.sh` | `make revoke-key KEY_ID=vgw-xxx` |
-| `res/scripts/pool-key.sh` | `make pool-key ARGS='list'` |
+| `res/scripts/access/gateway-key.sh` | `make key ARGS='...'` (unified: issue, list, show, map, revoke, pool) |
+| `res/scripts/access/issue-key.sh` | `make issue-key` |
+| `res/scripts/access/list-keys.sh` | `make list-keys` |
+| `res/scripts/access/revoke-key.sh` | `make revoke-key KEY_ID=vgw-xxx` |
+| `res/scripts/access/pool-key.sh` | `make pool-key ARGS='list'` |
 
 ## Entrypoint
 
-`res/docker/openbao-entrypoint.sh` (production file-storage, `openbao-data`
-volume): auto-init, auto-unseal, fixed service token matching `OPENBAO_TOKEN`,
+`res/docker/openbao-entrypoint.sh` (production file-storage, bind-mounted
+from `~/.local/share/gateway-secrets/openbao` on the encrypted root): auto-init, auto-unseal, fixed service token matching `OPENBAO_TOKEN`,
 provisions `vgw-gateway-key` on first start. Idempotent on restart.
 
 Image: `res/docker/Dockerfile.openbao`, config: `conf/openbao.hcl`.

@@ -121,6 +121,6 @@ is a transparent, attributed relay.
 | Provider definition | Implemented | `conf/providers/workspace-gw-grok.yaml` |
 | OpenCode Grok engine | Implemented | `res/opencode-plugin/workspace-gateway-grok.ts` |
 | FR-4 grok-build passthrough | Implemented | `relay-grok` accepts the client's own bearer; no grok-build-specific gateway header |
-| Engine dispatch | Implemented | `res/scripts/opencode-client-lib.sh` |
+| Engine dispatch | Implemented | `res/scripts/access/opencode-client-lib.sh` |
 | Cost attribution | Implemented | `plugins/custom/cost_calc.lua` |
 | Config + plugin tests | Implemented | `tests/config/test_provider_oauth_routes.sh`, `res/opencode-plugin/workspace-gateway-grok.test.ts` |

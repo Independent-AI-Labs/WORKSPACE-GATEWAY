@@ -34,7 +34,7 @@ summary() {
     fi
 }
 
-INIT="$REPO_ROOT/res/scripts/etcd-auth-init.sh"
+INIT="$REPO_ROOT/res/scripts/lifecycle/etcd-auth-init.sh"
 CONFIG="$REPO_ROOT/conf/config.yaml"
 
 init_rc=0

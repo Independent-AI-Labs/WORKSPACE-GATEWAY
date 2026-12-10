@@ -7,7 +7,7 @@ if [ -n "${SHG_SCRIPT_PATH:-}" ]; then
 fi
 SCRIPT_DIR="$(cd "$(dirname "$_SELF")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-CLIENT_SCRIPT="$REPO_ROOT/res/scripts/opencode-provider-login.sh"
+CLIENT_SCRIPT="$REPO_ROOT/res/scripts/access/opencode-provider-login.sh"
 
 pass=0
 fail=0

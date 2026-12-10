@@ -14,6 +14,7 @@ graph LR
         KA["provider-oauth 2560 (oauth routes)"]
         KR["key-resolver 2555 (federated)"]
         KM["key-meta 2530"]
+        TD["thinking-display 2510 (anthropic routes)"]
         RD["redact 2500"]
         SC["semantic-cache 2450 (planned)"]
         SU0["sse-usage 2400"]
@@ -32,7 +33,7 @@ graph LR
         KM2["key-meta log"]
         PM["prometheus"]
     end
-    KA --> KR --> KM --> RD --> SC --> SU0 --> LC --> PRW --> RD2 --> HL
+    KA --> KR --> KM --> TD --> RD --> SC --> SU0 --> LC --> PRW --> RD2 --> HL
 ```
 
 ## Priority table
@@ -43,6 +44,7 @@ graph LR
 | `provider-oauth` | 2560 | Custom | access |
 | `key-resolver` | 2555 | Custom | access |
 | `key-meta` | 2530 | Custom | access, log |
+| `thinking-display` | 2510 | Custom | access |
 | `redact` | 2500 | Custom | access, header_filter, body_filter, log |
 | `semantic-cache` | 2450 | Custom (planned) | access, body_filter, log |
 | `sse-usage` | 2400 | Custom | access, header_filter, body_filter, log |
@@ -57,21 +59,22 @@ graph LR
 
 Source: [`conf/apisix.yaml`](../../conf/apisix.yaml). Legend: y = enabled.
 
-| Plugin | opencode | opencode-zen | opencode-federated | openai | kimi | kimi-v1 | kimi-federated | kimi-federated-v1 | kimi-key | kimi-key-v1 | zai-key | zai-key-v1 | anthropic | llamafile | alibaba | alibaba-cn | provider-sync |
-|--------|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
-| `proxy-rewrite` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | - |
-| `key-resolver` | - | - | y | - | - | - | y | y | - | - | - | - | - | - | - | - | - |
-| `provider-oauth` | - | - | - | y | y | y | - | - | - | - | - | - | - | - | - | - | - |
-| `key-meta` | y | y | y | y | y | y | y | y | y | y | y | y | y | - | y | y | - |
-| `provider-sync` | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | y |
-| `redact` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | - |
-| `semantic-cache` | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
-| `sse-usage` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | - |
-| `limit-count` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y |
-| `request-id` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y |
-| `http-logger` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | - |
-| `proxy-buffering` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | - |
-| `prometheus` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y |
+| Plugin | opencode | opencode-zen | opencode-federated | openai | kimi | kimi-v1 | kimi-federated | kimi-federated-v1 | kimi-key | kimi-key-v1 | zai-key | zai-key-v1 | anthropic | anthropic-coding-plan | grok | llamafile | alibaba | alibaba-cn | provider-sync |
+|--------|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
+| `proxy-rewrite` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | - |
+| `key-resolver` | - | - | y | - | - | - | y | y | - | - | - | - | - | - | - | - | - | - | - |
+| `provider-oauth` | - | - | - | y | y | y | - | - | - | - | - | - | - | - | - | - | - | - | - |
+| `key-meta` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | - | y | y | - |
+| `thinking-display` | - | - | - | - | - | - | - | - | - | - | - | - | y | y | - | - | - | - | - |
+| `provider-sync` | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | y |
+| `redact` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | - |
+| `semantic-cache` | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
+| `sse-usage` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | - |
+| `limit-count` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y |
+| `request-id` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y |
+| `http-logger` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | - |
+| `proxy-buffering` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | - |
+| `prometheus` | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y | y |
 
 `limit-count`: 100/60s keyed on `http_x_key_hash` for the keyed passthrough and
 federated routes; the provider-oauth route `relay-openai` keys on
@@ -102,8 +105,9 @@ bill and no provider load to rate-limit. See
 - **openai route:** `provider-oauth` (ChatGPT device flow) on `relay-openai`;
   proxy-rewrite sends every path to `/backend-api/codex/responses`.
 - **anthropic routes:** `relay-anthropic` and `relay-anthropic-coding-plan`
-  are byte-identical bare passthroughs (no auth plugin); client credentials
-  (API key or subscription OAuth bearer) relay verbatim, rewriting to `/$1`.
+  are bare passthroughs (no auth plugin) with the same plugin set, including
+  `thinking-display` (`display: summarized`); client credentials (API key or
+  subscription OAuth bearer) relay verbatim, rewriting to `/$1`.
   Each carries its own provider-sync entry (`workspace-gw-anthropic-api-key`
   for the API key, `workspace-gw-anthropic-coding-plan-passthrough` for the
   coding plan, `passthrough`) so the two traffic classes stay separately

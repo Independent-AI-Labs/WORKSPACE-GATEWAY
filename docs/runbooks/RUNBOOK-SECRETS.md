@@ -16,7 +16,7 @@ re-provision the other:
 
 | File | Stack | Template | Consumers |
 |------|-------|----------|-----------|
-| `.env` | dev (`docker-compose.yml`) | `.env.example` | dev containers, `make ch-provision`/`test`, ansible, dev systemd units |
+| `.env` | dev (`docker-compose.yml`) | `.env.example` | dev containers, `make ch-provision`/`test`, `gateway-apply.sh`, dev systemd units |
 | `.env.prod` | prod (`docker-compose.prod.yml`) | `.env.prod.example` | prod containers, `gateway-prod.sh` (build/start/verify) |
 
 Both are gitignored and MUST be `chmod 600`. Templates carry example values
@@ -31,7 +31,7 @@ stack by editing its own file and restarting that stack's consumers.
 | `OPENCODE_API_KEY` | key-resolver upstream | Rotate at provider when exposed |
 | `OPENBAO_TOKEN` | key-resolver / scripts | OpenBao service token |
 | `GRAFANA_ADMIN_PASSWORD` | Grafana | Strong value; never `admin` |
-| `GRAFANA_EDGE_CIDR` | `GF_AUTH_PROXY_WHITELIST` | gw-ch gateway + `127.0.0.1` |
+| `GRAFANA_EDGE_CIDR` | `GF_AUTH_PROXY_WHITELIST` | pinned edge proxy `10.99.60.2/32` + `127.0.0.1/32` |
 | `CLICKHOUSE_PASSWORD` | CH `default` user | Strong; localhost-only user |
 | `CH_GRAFANA_RO_PASSWORD` | Grafana datasource | readonly account |
 | `CH_VECTOR_PASSWORD` | Vector sink | insert-only account |
@@ -85,7 +85,7 @@ openssl rand -base64 24 # passwords
 Prod reads `.env.prod` only. Rotate it by editing `.env.prod`, then
 `make gw-prod-redeploy` (guarded: stop + start + verify). This bounces the
 prod data plane, so schedule it; `make gw-prod-stop` is refused without
-`--confirm`. `make etcd-auth-init` re-binds the prod etcd user from
+`CONFIRM=1`. `make etcd-auth-init` re-binds the prod etcd user from
 `.env.prod` when `gw-prod-etcd` is running. Prod ClickHouse users are
 re-provisioned on `gw-prod-redeploy` start.
 

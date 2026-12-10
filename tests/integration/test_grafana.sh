@@ -8,7 +8,7 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "$_SELF")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # /proc/fd execution resolves to /proc; use the caller cwd (repo root).
-if [ ! -f "$REPO_ROOT/res/scripts/gateway-compose.sh" ] && [ -f "$PWD/res/scripts/gateway-compose.sh" ]; then
+if [ ! -f "$REPO_ROOT/res/scripts/lifecycle/gateway-compose.sh" ] && [ -f "$PWD/res/scripts/lifecycle/gateway-compose.sh" ]; then
     REPO_ROOT="$PWD"
 fi
 
@@ -68,7 +68,7 @@ prom_ready() {
         return 0
     fi
     PODMAN_PATH="${PODMAN_PATH:?PODMAN_PATH must be set (the repo Makefile exports it)}" \
-        bash "$REPO_ROOT/res/scripts/gateway-compose.sh" exec prometheus -- \
+        bash "$REPO_ROOT/res/scripts/lifecycle/gateway-compose.sh" exec prometheus -- \
         wget -qO- --timeout=3 http://127.0.0.1:9090/-/healthy
 }
 
@@ -95,7 +95,7 @@ PROM_TARGETS=$(curl -sS --max-time 5 http://localhost:9092/api/v1/targets ) || P
 PROM_TARGETS=${PROM_TARGETS:-}
 if [ -z "$PROM_TARGETS" ]; then
     PROM_TARGETS="$(PODMAN_PATH="${PODMAN_PATH:?PODMAN_PATH must be set (the repo Makefile exports it)}" \
-        bash "$REPO_ROOT/res/scripts/gateway-compose.sh" exec prometheus -- \
+        bash "$REPO_ROOT/res/scripts/lifecycle/gateway-compose.sh" exec prometheus -- \
         wget -qO- --timeout=5 http://127.0.0.1:9090/api/v1/targets)" || PROM_TARGETS=""
 fi
 if [ -z "$PROM_TARGETS" ]; then

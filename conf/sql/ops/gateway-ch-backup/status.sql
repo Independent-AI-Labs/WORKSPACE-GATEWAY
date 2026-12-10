@@ -1,4 +1,4 @@
--- Latest backup status for {{ NAME }} (res/scripts/gateway-ch-backup.sh).
+-- Latest backup status for {{ NAME }} (res/scripts/lifecycle/gateway-ch-backup.sh).
 SELECT status
 FROM system.backups
 WHERE position(name, '{{ NAME }}') > 0

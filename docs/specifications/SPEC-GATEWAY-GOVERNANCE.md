@@ -60,13 +60,13 @@ Login is Keycloak; the gateway never renders or stores credentials.
 
 | Action | Existing interface | Required permission |
 |--------|--------------------|---------------------|
-| Issue virtual key | `res/scripts/issue-key.sh` | `gateway:keys:manage` |
-| Revoke virtual key | `res/scripts/revoke-key.sh` | `gateway:keys:manage` |
-| List keys | `res/scripts/list-keys.sh` | `gateway:keys:read` |
-| View key record + upstream mapping | `res/scripts/gateway-key.sh show` | `gateway:keys:read` |
-| Change key upstream mapping | `res/scripts/gateway-key.sh map` | `gateway:keys:manage` |
-| Pool create/add/remove/enable/disable/reset | `res/scripts/pool-key.sh` | `gateway:pools:manage` |
-| Pool list | `res/scripts/pool-key.sh list` | `gateway:pools:read` |
+| Issue virtual key | `res/scripts/access/issue-key.sh` | `gateway:keys:manage` |
+| Revoke virtual key | `res/scripts/access/revoke-key.sh` | `gateway:keys:manage` |
+| List keys | `res/scripts/access/list-keys.sh` | `gateway:keys:read` |
+| View key record + upstream mapping | `res/scripts/access/gateway-key.sh show` | `gateway:keys:read` |
+| Change key upstream mapping | `res/scripts/access/gateway-key.sh map` | `gateway:keys:manage` |
+| Pool create/add/remove/enable/disable/reset | `res/scripts/access/pool-key.sh` | `gateway:pools:manage` |
+| Pool list | `res/scripts/access/pool-key.sh list` | `gateway:pools:read` |
 | Telemetry read (usage/cost) | Grafana / mediated query | `gateway:telemetry:read` |
 | Conversation-body read | operator loopback only | not delegated (REQ-SECURITY-HARDENING FR-3.5) |
 

@@ -7,7 +7,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 WorkingDirectory={{ project_root }}
-ExecStart={{ project_root }}/res/scripts/sync-providers.sh
+ExecStart={{ project_root }}/res/scripts/telemetry/sync-providers.sh
 EnvironmentFile={{ project_root }}/.env
 Environment=CLICKHOUSE_HOST=localhost
 Environment=CLICKHOUSE_PORT=8123

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test_migrate_opencode_stats.sh - Fixture test + optional full-database
-# rehearsal for res/scripts/migrate-opencode-stats.sh.
+# rehearsal for res/scripts/telemetry/migrate-opencode-stats.sh.
 # Isolation invariants (REQ-STATS-MIGRATION FR-5):
 #   - SQLite source is always a .backup COPY, never the live database.
 #   - ClickHouse target is always a brand-new ephemeral podman container
@@ -22,7 +22,7 @@ export REPO_ROOT
 source "$REPO_ROOT/res/scripts/lib-sql.sh" || exit 1
 # shellcheck source=../res/scripts/lib-ch.sh
 source "$REPO_ROOT/res/scripts/lib-ch.sh" || exit 1
-MIGRATOR="$REPO_ROOT/res/scripts/migrate-opencode-stats.sh"
+MIGRATOR="$REPO_ROOT/res/scripts/telemetry/migrate-opencode-stats.sh"
 INIT_SQL="$REPO_ROOT/conf/sql/clickhouse-init.sql"
 CH_IMAGE="clickhouse/clickhouse-server:24.8-alpine"
 OPENCODE_LIVE_DB="${OPENCODE_LIVE_DB:-$HOME/.local/share/opencode/opencode.db}"
@@ -295,13 +295,13 @@ assert_eq "seeded stale ttft" "99" \
 BF_HOST_PORT="${CH_URL#http://}"
 export CLICKHOUSE_HOST="${BF_HOST_PORT%%:*}"
 export CLICKHOUSE_PORT="${BF_HOST_PORT##*:}"
-BF_APPLY=$(OPENCODE_DBS="$SRC_COPY" bash "$REPO_ROOT/res/scripts/backfill-migrated-ttft.sh" --apply 2>&1)
+BF_APPLY=$(OPENCODE_DBS="$SRC_COPY" bash "$REPO_ROOT/res/scripts/backfill/backfill-migrated-ttft.sh" --apply 2>&1)
 echo "$BF_APPLY"
 assert_eq "backfill repairs ttft from the reasoning part" "1" \
     "$(chq_t select-by-event "COLS=ttft_content_ms" "TABLE=usage_log" "EID=ocm_msg_a01")"
 assert_eq "backfill leaves cost untouched" "0.00123" \
     "$(chq_t select-by-event "COLS=cost" "TABLE=usage_log" "EID=ocm_msg_a01")"
-BF_DRY=$(OPENCODE_DBS="$SRC_COPY" bash "$REPO_ROOT/res/scripts/backfill-migrated-ttft.sh" 2>&1)
+BF_DRY=$(OPENCODE_DBS="$SRC_COPY" bash "$REPO_ROOT/res/scripts/backfill/backfill-migrated-ttft.sh" 2>&1)
 assert_eq "backfill is idempotent (nothing to correct)" "true" \
     "$(text_matches "$BF_DRY" 'rows to correct: 0')"
 

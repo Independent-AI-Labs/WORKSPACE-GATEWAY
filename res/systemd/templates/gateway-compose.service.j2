@@ -11,7 +11,7 @@ Environment=PATH={{ compose_cmd | dirname }}:{{ podman_bin_dir }}:/usr/local/sbi
 Environment=SHG_SCRIPT_PATH={{ podman_path }}
 Environment=COMPOSE_HTTP_TIMEOUT=10
 LimitNOFILE=1048576:1048576
-ExecStart={{ project_root }}/res/scripts/gateway-compose-up.sh {{ compose_cmd }} {{ podman_path }} {{ compose_file }}
+ExecStart={{ project_root }}/res/scripts/lifecycle/gateway-compose-up.sh {{ compose_cmd }} {{ podman_path }} {{ compose_file }}
 ExecStop={{ compose_cmd }} --podman-path {{ podman_path }} -f {{ compose_file }} stop -t 30 apisix
 ExecStop={{ compose_cmd }} --podman-path {{ podman_path }} -f {{ compose_file }} stop -t 30 clickhouse vector openbao prometheus grafana etcd
 # Restart ownership stays with the explicit make targets (gw-start/gw-restart).

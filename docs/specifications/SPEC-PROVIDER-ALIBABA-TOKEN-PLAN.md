@@ -235,7 +235,7 @@ pass through verbatim. Gateway-side failures are the common relay stack only
 | `plugins/custom/cost_calc.lua` | `ROUTE_PROVIDERS` mapping (single source) | 2 new entries |
 | `tests/config/test_alibaba_token_plan_routes.sh` | route assertions | new, sourced by `test_apisix_yaml.sh` |
 | `tests/config/test_apisix_yaml.sh` | route count | 16 -> 18 |
-| `res/scripts/seed-routes.sh` | live route seeding | redirect exec stdin to `/dev/null` so the PUT loop stops consuming its own route list (pre-existing bug exposed by adding >1 route) |
+| `res/scripts/lifecycle/seed-routes.sh` | live route seeding | redirect exec stdin to `/dev/null` so the PUT loop stops consuming its own route list (pre-existing bug exposed by adding >1 route) |
 
 ## 9. Implementation Status
 

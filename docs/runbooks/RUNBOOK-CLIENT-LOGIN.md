@@ -10,7 +10,7 @@
 
 End-user procedure for installing a gateway-managed provider into a local
 OpenCode configuration using
-[`res/scripts/opencode-provider-login.sh`](../../res/scripts/opencode-provider-login.sh).
+[`res/scripts/access/opencode-provider-login.sh`](../../res/scripts/access/opencode-provider-login.sh).
 The script fetches a ready-to-use provider block from the gateway's
 provider-sync service, performs earlier headless device/API-key setup, and writes
 the provider into the user's OpenCode config and auth files. Browser/device
@@ -54,9 +54,9 @@ make setup-providers REQUIRE_AUTH=1
 Install or re-authenticate a single provider:
 
 ```bash
-bash res/scripts/opencode-provider-login.sh --provider-id workspace-gw-kimi-device-oauth
+bash res/scripts/access/opencode-provider-login.sh --provider-id workspace-gw-kimi-device-oauth
 # with key prompt / OAuth (otherwise config-only):
-bash res/scripts/opencode-provider-login.sh --provider-id workspace-gw-zai-api-key --require-auth
+bash res/scripts/access/opencode-provider-login.sh --provider-id workspace-gw-zai-api-key --require-auth
 ```
 
 ### 2a. Preferred OpenCode OAuth setup
@@ -98,7 +98,7 @@ plugin, which needs no gateway provider entry.
 - `workspace-gw-anthropic-api-key`, a regular API-key provider:
 
   ```bash
-  bash res/scripts/opencode-provider-login.sh \
+  bash res/scripts/access/opencode-provider-login.sh \
     --provider-id workspace-gw-anthropic-api-key --require-auth
   ```
 
@@ -106,7 +106,7 @@ plugin, which needs no gateway provider entry.
   the subscription/coding-plan endpoints (client supplies its own credential):
 
   ```bash
-  bash res/scripts/opencode-provider-login.sh \
+  bash res/scripts/access/opencode-provider-login.sh \
     --provider-id workspace-gw-anthropic-coding-plan-passthrough
   ```
 
@@ -170,7 +170,7 @@ Grok is the same client-side model. Install the provider, then select
 `workspace-gw-grok-passthrough`:
 
 ```bash
-bash res/scripts/opencode-provider-login.sh \
+bash res/scripts/access/opencode-provider-login.sh \
   --provider-id workspace-gw-grok-passthrough
 ```
 
@@ -188,8 +188,9 @@ its API base at the same route.
 | `--session ID` | `opencode-<timestamp>` | OAuth session label |
 | `--config-file PATH` | `$OPENCODE_CONFIG_DIR/opencode.jsonc` (else `~/.config/opencode/opencode.jsonc`) | OpenCode config path |
 | `--auth-file PATH` | `~/.local/share/opencode/auth.json` | OpenCode auth path |
-| `--user-agent UA` | `Kimi CLI (Linux 6.17.0-35-generic x64)` | User-Agent on all requests |
+| `--user-agent UA` | `workspace-gateway-login/0.1` | User-Agent on all requests |
 | `--no-browser` | off | Do not auto-open the browser for OAuth |
+| `--no-clipboard` | off | Do not copy the device user code (or URL) to the clipboard |
 | `--no-prompt` | off | Fail instead of prompting for API keys |
 | `--device-timeout SEC` | `900` | OAuth polling timeout (positive integer) |
 | `--help` | | Show usage |

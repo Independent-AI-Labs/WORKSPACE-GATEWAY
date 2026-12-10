@@ -178,7 +178,7 @@ Consequences:
 - The built-in `anthropic` provider is not defined or overridden on disk:
   no `provider.anthropic` block and no static fragment is committed.
   Routing is injected at runtime via `ANTHROPIC_BASE_URL`; the installer
-  (`res/scripts/opencode-anthropic-max.sh`) only adds the plugin spec.
+  (`res/scripts/access/opencode-anthropic-max.sh`) only adds the plugin spec.
 
 ### F5: Client behavior differences on a non-first-party base URL
 
@@ -260,6 +260,6 @@ This is the basis for REQ-PROVIDER-ANTHROPIC (one gateway API-key
 provider plus a zero-gateway-auth subscription path: the coding-plan
 passthrough provider with a TUI-addable client-side OAuth method supplied
 by the thin wrapper over the community plugin), the minimal
-`res/scripts/claude-gw.sh` wrapper (sets exactly one environment
+`res/scripts/access/claude-gw.sh` wrapper (sets exactly one environment
 variable), and the community plugin that supplies the subscription method
 the OpenCode build no longer ships.

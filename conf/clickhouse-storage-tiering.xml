@@ -17,7 +17,7 @@
                 <path>/var/lib/clickhouse/arch_store/</path>
             </archive>
             <!-- Disk('backups', ...) target for the nightly
-                 res/scripts/gateway-ch-backup.sh job. -->
+                 res/scripts/lifecycle/gateway-ch-backup.sh job. -->
             <backups>
                 <path>/var/lib/clickhouse/backups/</path>
             </backups>

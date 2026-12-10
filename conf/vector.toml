@@ -16,7 +16,7 @@ req_body_str = to_string!(.request.body || "")
 # log_format_extra, so they stay correct even when the 256 KiB body cap makes
 # .request.body invalid JSON.
 model_raw = to_string!(.model || "")
-# BEGIN GENERATED MODEL CANONICALIZATION (source: conf/model-registry.yaml - regenerate via res/scripts/gen-model-registry.sh, never edit by hand)
+# BEGIN GENERATED MODEL CANONICALIZATION (source: conf/model-registry.yaml - regenerate via res/scripts/telemetry/gen-model-registry.sh, never edit by hand)
 # Model canonicalization - GENERATED from conf/model-registry.yaml.
 # Algorithm mirrors plugins/custom/model_registry.lua M.canonical:
 # exact lowercase hit, else last-slash-segment hit, else last segment.

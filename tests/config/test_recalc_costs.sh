@@ -14,11 +14,11 @@ if [ -n "${SHG_SCRIPT_PATH:-}" ]; then
 fi
 SCRIPT_DIR="$(cd "$(dirname "$_SELF")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-SCRIPT="$REPO_ROOT/res/scripts/recalc-costs.sh"
+SCRIPT="$REPO_ROOT/res/scripts/cost/recalc-costs.sh"
 RECALC_SQL_DIR="$REPO_ROOT/conf/sql/ops/recalc-costs"
 BACKUP_SQL="$REPO_ROOT/conf/sql/ops/gateway-ch-backup/backup.sql"
 LUA="$REPO_ROOT/res/scripts/cost/recalc.lua"
-DEDUPE="$REPO_ROOT/res/scripts/dedupe-model-history.sh"
+DEDUPE="$REPO_ROOT/res/scripts/cost/dedupe-model-history.sh"
 MAKEFILE="$REPO_ROOT/Makefile"
 SPEC="$REPO_ROOT/docs/specifications/SPEC-COST-CALC.md"
 
@@ -63,7 +63,7 @@ assert_eq "recalc.lua exists" "true" \
 MK_RC=0
     MK_BODY="$(cat "$MAKEFILE")" || MK_RC=$?
 assert_contains "Makefile exposes gw-recalc-costs" "$MK_BODY" "gw-recalc-costs:"
-assert_contains "Makefile target invokes recalc-costs.sh" "$MK_BODY" "res/scripts/recalc-costs.sh"
+assert_contains "Makefile target invokes recalc-costs.sh" "$MK_BODY" "res/scripts/cost/recalc-costs.sh"
 
 # ── (B) dry-run and small-batch defaults ────────────────────────────────
 SCRIPT_RC=0
@@ -124,7 +124,7 @@ else
     echo "[PASS] dedupe defers cost repair to recalc-costs.sh"
     pass=$((pass + 1))
 fi
-assert_contains "dedupe points at the dedicated tool" "$DEDUPE_BODY" "cost repair is owned by res/scripts/recalc-costs.sh"
+assert_contains "dedupe points at the dedicated tool" "$DEDUPE_BODY" "cost repair is owned by res/scripts/cost/recalc-costs.sh"
 
 # ── (G) the spec documents the tool ─────────────────────────────────────
 assert_contains "SPEC-COST-CALC documents recalc-costs.sh" "$(cat "$SPEC")" "recalc-costs.sh"
@@ -150,7 +150,7 @@ assert_contains "revalue rewrites pricing_source provenance" "$RECALC_SQL_BODY" 
 assert_contains "revalue gates on stale pricing_source" "$RECALC_SQL_BODY" 'OR pricing_source != {{ NEW_SOURCE }}'
 assert_contains "recalc.lua flags stale pricing_source" "$(cat "$LUA")" 'old_psource ~= price.source'
 assert_contains "forward-fill guard script exists" "true" \
-    "$(if [ -f "$REPO_ROOT/res/scripts/sync-providers.sh" ]; then printf 'true'; else printf 'false'; fi)"
+    "$(if [ -f "$REPO_ROOT/res/scripts/telemetry/sync-providers.sh" ]; then printf 'true'; else printf 'false'; fi)"
 assert_contains "guard queries unpriced token-carrying rows" "$(cat "$REPO_ROOT/conf/sql/ops/verify-pricing/unpriced.sql")" "cost_source = 'unknown'"
 assert_contains "guard excludes free/local models" "$(cat "$REPO_ROOT/conf/sql/ops/verify-pricing/unpriced.sql")" "model NOT IN ('big-pickle', 'beam-free')"
 assert_contains "guard excludes local minicpm probes" "$(cat "$REPO_ROOT/conf/sql/ops/verify-pricing/unpriced.sql")" "model NOT LIKE 'minicpm%'"

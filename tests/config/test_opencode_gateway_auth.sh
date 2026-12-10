@@ -11,7 +11,7 @@ PLUGIN="$REPO_ROOT/res/opencode-plugin/workspace-gateway-auth.ts"
 OPENAI_EXAMPLE="$REPO_ROOT/res/opencode-workspace-gw-openai-device-oauth.example.json"
 KIMI_EXAMPLE="$REPO_ROOT/res/opencode-workspace-gw-kimi-device-oauth.example.json"
 OPENAI_PROVIDER="$REPO_ROOT/conf/providers/workspace-gw-openai-device-oauth.yaml"
-LOGIN_SCRIPT="$REPO_ROOT/res/scripts/opencode-provider-login.sh"
+LOGIN_SCRIPT="$REPO_ROOT/res/scripts/access/opencode-provider-login.sh"
 
 pass=0
 fail=0

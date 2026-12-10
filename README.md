@@ -6,7 +6,7 @@
 per-tenant virtual keys, spend limits, and PII redaction. It speaks each
 provider's native protocol, with usage, cost, and health tracked in ClickHouse
 and Grafana; this repo ships sample routes to OpenCode Go and Zen, Kimi, Z.ai,
-Anthropic, OpenAI, Alibaba Token Plan, and a local llamafile.
+Anthropic, OpenAI, xAI Grok, Alibaba Token Plan, and a local llamafile.
 
 ---
 
@@ -50,14 +50,14 @@ Host port surface:
 | APISIX HTTP / HTTPS | 9080 / 9443 | 9081 / 9444 | public |
 | ClickHouse HTTP | 8123 | 8124 | loopback, authenticated |
 | Grafana | 3030 | 3030 | loopback, edge-proxy auth |
+| APISIX Admin API + Dashboard UI (`/ui`) | 9180 | none | loopback, `ADMIN_KEY` |
 
-etcd, OpenBao, Vector, Prometheus, the APISIX Admin API and metrics, and the
+etcd, OpenBao, Vector, Prometheus, APISIX metrics, the prod Admin API, and the
 ClickHouse native port publish no host ports; reach them with `podman exec`.
 
 ### Prerequisites
 
 - [Podman](https://podman.io/) 5.x
-- [Ansible](https://github.com/ansible/ansible) 2.21+
 - `curl`, `jq`, `openssl`, `xxd` (used by tests and key scripts)
 - `uv` (for `.venv` setup)
 - A `.env` file with `ADMIN_KEY`, `OPENCODE_API_KEY`, `GATEWAY_API_KEY`,
@@ -124,6 +124,7 @@ Upstream API-key quota exhaustion is handled by upstream key pools (see
 - **Upstream key pool rotation**: `key-resolver` + `upstream_pool_lib.lua`, sticky selection with auto-rotate on 429/402/403 (Custom).
 - **OAuth device/browser flows** (any provider): `provider-oauth` + `oauth_device` / `oauth_jwt` / `oauth_store`, protocol engines with per-route config, OpenBao session storage, and transparent refresh (Custom).
 - **SSE token extraction**: `sse-usage`, buffers SSE, extracts usage, writes ClickHouse (Custom).
+- **Claude thinking summaries**: `thinking-display`, sets `thinking.display: summarized` on Anthropic `/v1/messages` bodies that leave it unset (Custom).
 - **Per-key rate limiting** (RPM): `limit-count` + `key-meta` (Built-in + custom Lua).
 - **Per-key token/cost budget**: `key-resolver` + `sse-usage` + `ngx.shared` (Custom Lua).
 - **Request/response logging**: `http-logger` to Vector to ClickHouse (Built-in).
@@ -174,15 +175,16 @@ run after the upstream responds; see [ClickHouse Tables](#clickhouse-tables).
 local upstream (see [sample deployments](#sample-deployments-in-this-repo)).
 
 Plugins on the request path, in Nginx phase-priority order (`provider-oauth`
-replaces `key-resolver` on the kimi routes):
+replaces `key-resolver` on the `/kimi/*` and `/openai/*` device-OAuth routes):
 
 - **`proxy-rewrite`** (N/A, Built-in, `rewrite`) : Strips route prefix; opencode relays → `/zen/go/*`, opencode zen relay → `/zen/*`, llamafile → upstream root
-- **`provider-oauth`** (2560, Custom Lua, `access`, kimi routes) : Upstream device/browser OAuth with transparent token refresh
-- **`key-resolver`** (2555, Custom Lua, `access`, federated only) : Resolve `vgw-*` keys via OpenBao; pass through others
+- **`provider-oauth`** (2560, Custom Lua, `access`, `/kimi/*` + `/openai/*`) : Upstream device/browser OAuth with transparent token refresh
+- **`key-resolver`** (2555, Custom Lua, `access`, federated routes only) : Resolve `vgw-*` keys via OpenBao; pass through others
 - **`key-meta`** (2530, Custom Lua, `access`) : Compute key hash for per-key scoping (`X-Key-Hash`)
+- **`thinking-display`** (2510, Custom Lua, `access`, `/anthropic/*` + `/anthropic-coding-plan/*`) : Request summarized Claude thinking when the client leaves `display` unset
 - **`redact`** (2500, Custom Lua, `access`/`header_filter`/`body_filter`/`log`) : PII anonymization + re-hydration
 - **`sse-usage`** (2400, Custom Lua, `header_filter`/`body_filter`/`log`) : Extract token usage; increment budget counter
-- **`limit-count`** (2002, Built-in, `access`) : Per-key RPM; federated route uses variable limits from OpenBao headers
+- **`limit-count`** (2002, Built-in, `access`) : Fixed 100 req/60s per key hash (`/openai/*`: per gateway key id; `/llamafile/*`: 600/60s per IP). `key-resolver` forwards a key's `rate_limit_rpm` as `X-Gateway-Rate-Limit-RPM`, but no plugin enforces that header yet
 - **`request-id`** (N/A, Built-in, `rewrite`/`log`) : Add `X-Request-Id` and echo it in the response
 - **`http-logger`** (410, Built-in, `log`) : Send req/resp metadata to Vector
 - **`proxy-buffering`** (300, Built-in, `filter`) : Disable buffering for SSE
@@ -212,8 +214,10 @@ flowchart TB
     PASS -->|"passthrough route"| UPSTREAM
 ```
 
-Applies to `/opencode/*` and `/opencode_federated/*` only; `/llamafile/*`
-has no `Authorization` flow.
+`key-resolver` runs on the federated routes (`/opencode_federated/*`,
+`/kimi-federated/*`, `/kimi-federated/v1/*`). Passthrough routes forward the
+client's bearer unchanged; `/kimi/*` and `/openai/*` use gateway-held OAuth
+tokens instead; `/llamafile/*` has no `Authorization` flow.
 
 ### Key Modes
 
@@ -224,8 +228,11 @@ has no `Authorization` flow.
    (5s TTL in dev, 300s in prod).
 
 2. **Direct keys** (any non-`vgw-` prefix, e.g. `sk-*`): used on the
-   `/opencode/*`, `/kimi-key/*`, and `/zai-key/*` routes. Passed through to
-   upstream as-is. No OpenBao lookup. Users bring their own provider API keys.
+   `/opencode/*`, `/opencode_zen/*`, `/kimi-key/*`, `/zai-key/*`,
+   `/anthropic/*`, `/token-plan/*`, and `/token-plan-cn/*` routes. Passed
+   through to upstream as-is. No OpenBao lookup. Users bring their own provider
+   API keys. `/anthropic-coding-plan/*` and `/grok/*` pass client-held
+   subscription OAuth tokens the same way.
 
 3. **Upstream key pools**: named sets of upstream API keys shared by one or
    more virtual keys. `key-resolver` selects pool keys sticky-style and rotates
@@ -238,7 +245,7 @@ key's own `upstream_key`, then the gateway-wide `OPENCODE_API_KEY`.
 ### Commands
 
 Every key operation goes through one dispatcher, `make key ARGS='...'`
-(wrapper: [`res/scripts/gateway-key.sh`](res/scripts/gateway-key.sh)). The
+(wrapper: [`res/scripts/access/gateway-key.sh`](res/scripts/access/gateway-key.sh)). The
 older single-purpose targets (`make issue-key`, `make list-keys`,
 `make revoke-key`, `make pool-key`) remain, but they expose fewer flags:
 `issue` rate-limit and budget options are reachable only through `make key`
@@ -291,28 +298,31 @@ flowchart TB
 
 Traditional/etcd mode (RBAC-enabled; APISIX authenticates as a dedicated
 etcd user): routes live in etcd, seeded from the rendered `conf/apisix.yaml`
-on stack start. Admin API and built-in dashboard are reached via
-`podman exec gw-apisix curl http://127.0.0.1:9180/ui/` (no host port).
+on stack start. In dev, the Admin API and built-in dashboard listen on
+loopback only: `http://127.0.0.1:9180/ui/` (enter `ADMIN_KEY` in the
+dashboard settings). Prod publishes no Admin API port.
 
-![APISIX built-in dashboard: services, routes, upstreams, and plugin configuration](res/apisix-dashboard-services.png)
+![APISIX built-in dashboard: plugin chain on the relay-opencode route, including the custom key-meta, redact, and sse-usage plugins](res/apisix-dashboard-services.png)
 
 ### Key Files
 
 - `conf/config.yaml`: APISIX traditional/etcd mode: plugin list, shared dicts, env vars, Admin API, Prometheus port
 - `conf/apisix.yaml`: Committed route render (19 routes); drift-checked against `conf/apisix.yaml.j2`
 - `conf/apisix.yaml.j2`: Jinja2 route template rendered at deploy from `.env`
-- `res/scripts/seed-routes.sh`: Seeds etcd from rendered `apisix.yaml` on stack start
+- `res/scripts/lifecycle/seed-routes.sh`: Seeds etcd from rendered `apisix.yaml` on stack start
+- `res/scripts/lifecycle/gateway-apply.sh`: Applies routes, ClickHouse schema, and the provider catalog to the running stack (end of every lifecycle target)
+- `res/scripts/lifecycle/gateway-systemd.sh` + `res/systemd/templates/`: Renders and installs the `gateway-compose` unit and the maintenance timers
 - `conf/openbao.hcl`: OpenBao production config (file-storage backend)
 - `conf/prometheus.yml`: Prometheus scrape config (APISIX `:9100`)
 - `conf/profanity/`: vendored rejection-language dictionaries (refresh: `make gw-update-dictionaries`)
-- `conf/grafana/`: Grafana datasources + 5 provisioned dashboards
+- `conf/grafana/`: Grafana datasources, 5 provisioned dashboards, and storage-growth + backup-freshness alert rules
 - `conf/redact-patterns.json`: PII detection: 6 regex patterns + 2 dictionary categories
 - `conf/sql/`: All SQL (no inline SQL anywhere). `clickhouse-init.sql` base schema, `migrations/` incremental changes, plus `ops/`, `ingest/`, `grafana/queries/`, `sqlite/`, `tests/`. Templates rendered by `res/scripts/lib-sql.sh` and linted by sqlfluff via `.sqlfluff`; inline SQL is rejected by the WORKSPACE-CI inline-code hook
 - `conf/vector.toml`: Vector pipeline: HTTP source, VRL remap (parse_json for model extraction), ClickHouse sink
 - `res/docker/docker-compose.yml`: 8 services: apisix, etcd, clickhouse, migrate, vector, openbao, prometheus, grafana
 - `res/docker/Dockerfile.apisix`: Custom APISIX image: Lua plugins + config copied in
 - `res/docker/Dockerfile.openbao`: Custom OpenBao image (production file-storage)
-- `res/docker/openbao-entrypoint.sh`: OpenBao auto-init, auto-unseal, gateway key provisioning (data persists via `openbao-data` named volume)
+- `res/docker/openbao-entrypoint.sh`: OpenBao auto-init, auto-unseal, gateway key provisioning (data persists in a bind mount at `~/.local/share/gateway-secrets/openbao` on the encrypted root; etcd uses `.../gateway-secrets/etcd`)
 - `.env`: Secrets: `ADMIN_KEY`, `OPENCODE_API_KEY`, `GATEWAY_API_KEY`, `OPENBAO_TOKEN`
 
 ### Environment Variables
@@ -325,10 +335,8 @@ on stack start. Admin API and built-in dashboard are reached via
 | `OPENCODE_ZEN_BASE_URL` | Upstream Zen/free base URL | `https://opencode.ai/zen/v1` |
 | `GATEWAY_API_KEY` | Default virtual key for opencode integration | `vgw-gateway-key` |
 | `OPENBAO_TOKEN` | Root token for OpenBao KVv2 API | `2e22c6e...` |
-| `CONTEXT_LIMIT_PCT` | Context limit scaling percentage | `80` |
-| `CONTEXT_LIMIT_CEILING` | Absolute max context tokens after scaling | `128000` |
 | `GRAFANA_ADMIN_PASSWORD` | Grafana admin login (strong value; never `admin`) | `(openssl rand)` |
-| `GRAFANA_EDGE_CIDR` | Sources Grafana trusts `X-WEBAUTH-USER` from | `10.99.10.1/32,127.0.0.1/32` |
+| `GRAFANA_EDGE_CIDR` | Sources Grafana trusts `X-WEBAUTH-USER` from | `10.99.60.2/32,127.0.0.1/32` |
 | `CLICKHOUSE_PASSWORD` | ClickHouse `default` user (localhost-only) | `(openssl rand)` |
 | `CH_GRAFANA_RO_PASSWORD` | Grafana datasource account (`grafana_ro`, readonly) | `(openssl rand)` |
 | `CH_VECTOR_PASSWORD` | Vector sink account (`vector_rw`, insert-only) | `(openssl rand)` |
@@ -367,6 +375,10 @@ ships full request/response metadata to Vector, which inserts `request_log`
 | `usage_log` | sse-usage plugin (via timer) | `request_id`, model, token breakdown, `cost`, `cost_source` |
 | `billing_ledger` | MV on `usage_log` INSERT | cost `Decimal64(6)`, rate_input/output, cache_status |
 | `billing_discrepancies` | v2 billing totals job (deferred) | gateway_tokens, provider_tokens, divergence |
+| `request_signals` | nightly usefulness cruncher | per-request pushback, friction, and guard signals |
+| `session_model_facts` | `build-session-facts.sh` (after the nightly crunch) | per-session, per-model quality-rate inputs for the tier list |
+| `model_registry` | `make gw-sync-model-registry` | model metadata and `is_local` flag (Grafana `include_local` toggle) |
+| `service_log` | Vector (journald source) | WORKSPACE-RP service logs |
 
 Retention moves old parts to a tiered, ZSTD-recompressed archive volume rather
 than deleting them.
@@ -404,37 +416,46 @@ Five provisioned dashboards (default: `now-90d` lookback, `5s` refresh):
 | Gateway Model Experience | `http://localhost:3030/d/gateway-model-experience?from=now-90d&to=now&refresh=5s` |
 | Gateway Model Performance | `http://localhost:3030/d/gateway-model-performance?from=now-90d&to=now&refresh=5s` |
 
-Cost & Usage breaks spend down by token category and model:
+Cost & Usage breaks spend down by token category, model, and provider, with
+daily cost bars and a token line on one chart:
 
-![Gateway Cost & Usage dashboard: token usage by category and cost over time](res/dashboard-cost-usage.png)
+![Gateway Cost & Usage dashboard: token usage by category, model treemap, and cost and tokens over time](res/dashboard-cost-usage.png)
 
-Operations & Health covers live traffic, error rate, and status codes:
+Operations & Health covers live traffic, error rate, status codes, stream
+outcomes, and per-model response time:
 
 ![Gateway Operations & Health dashboard: request totals, error rate, and status code breakdown](res/dashboard-ops-health.png)
 
-Model Experience ranks each model by a behavioural usefulness score built from
-satisfaction, friction, and abandonment signals:
+![Gateway Operations & Health dashboard: stream status timeline and response time p50 by model](res/dashboard-model-performance-streams.png)
 
-![Gateway Model Experience dashboard: per-model usefulness score cards](res/dashboard-model-experience.png)
+Model Experience sorts models into S to F tiers by quality risk. Quality risk
+is the mean of five shrunk problem rates: user pushback, mid-session model
+switches, client cancels, provider aborts, and provider refusals. Models need
+100 turns to be ranked; models whose confidence intervals overlap share a
+tier. A "Normalise for price" switch re-buckets tiers by cost:
 
-Model Performance tracks speed, stream reliability, and time to first token:
+![Gateway Model Experience dashboard: per-model tier list (S = best)](res/dashboard-model-experience.png)
+
+Model Performance tracks prefill and decode speed, stream reliability, time to
+first token, cost and time per completed response, wasted tokens, and
+non-stream throughput:
 
 ![Gateway Model Performance dashboard: prefill and decode speed, stream reliability, and TTFT](res/dashboard-model-performance-speed.png)
 
-![Gateway Model Performance dashboard: stream status timeline and response time p50 by model](res/dashboard-model-performance-streams.png)
-
-The leaderboard shows top clients (p20) and top models (p21) by cost and
-tokens. After editing dashboard JSON, run `make gw-restart-grafana` to
-reload provisioning.
+The leaderboard shows the top 3 clients (p20) and models (p21) by cost and
+tokens, with runners-up 4 to 10 in p22 and p23. After editing dashboard JSON,
+run `make gw-restart-grafana` to reload provisioning.
 
 ---
 
 ## opencode Integration
 
-The gateway registers canonical auth-mode providers: OpenCode Go virtual/API
-key, OpenCode Zen API key, llamafile no-auth, three Moonshot Kimi modes
-(device OAuth, virtual key, and API key), and Z.ai GLM API-key passthrough
-as custom providers in opencode.
+The gateway registers 14 canonical auth-mode providers (one per
+`conf/providers/*.yaml`) as custom providers in opencode: OpenCode Go
+virtual/API key, OpenCode Zen API key, llamafile no-auth, three Moonshot Kimi
+modes (device OAuth, virtual key, and API key), Z.ai GLM API key, Anthropic
+API key and coding-plan passthrough, xAI Grok passthrough, OpenAI device
+OAuth, and two Alibaba Token Plan passthroughs.
 
 ```bash
 # Refresh the gateway-side provider/model catalog (does NOT touch client config)
@@ -447,7 +468,7 @@ make setup-providers
 make setup-providers REQUIRE_AUTH=1
 
 # Add a key for one provider later:
-bash res/scripts/opencode-provider-login.sh --provider-id workspace-gw-zai-api-key --require-auth
+bash res/scripts/access/opencode-provider-login.sh --provider-id workspace-gw-zai-api-key --require-auth
 ```
 
 This enriches the gateway catalog from `/opencode_federated/v1/models` (Go
@@ -495,8 +516,7 @@ filter out `*-free` models, since their relay rewrites to `/zen/go/` (paid
 only); free models are served only through
 `workspace-gw-opencode-zen-api-key`. The llamafile provider takes its model
 list from `/llamafile/v1/models` (or a default id when the server is down);
-MiniCPM5 uses context `131072` (scaled to `104857` at 80%) with `tool_call:
-true`. Regenerating the client config is a manual step: run
+the MiniCPM5 models use context `131072` with `tool_call: true`. Regenerating the client config is a manual step: run
 `make setup-providers` after the gateway stack is healthy. It is not invoked
 by `gw-start`/`gw-restart`.
 
@@ -507,11 +527,12 @@ script refuses to run when a conflicting sibling exists: a stale
 `opencode.json` would union its providers and models into the generated
 config. Remove the sibling and re-run.
 
-Context limits are scaled by `CONTEXT_LIMIT_PCT` (default 80) from `.env`,
-so e.g. `CONTEXT_LIMIT_PCT=80` reduces a 200000-token context to 160000.
-An absolute ceiling `CONTEXT_LIMIT_CEILING` (default 128000) is then
-applied: any scaled value exceeding the ceiling is clamped to it. Set to
-0 to disable.
+Context limits are set per provider in `conf/providers/*.yaml`. The optional
+`context_limit_pct` (default 100, unset everywhere) scales the models.dev
+context, then `context_limit_ceiling` clamps it: 384000 for OpenCode Go/Zen,
+Alibaba Token Plan, and the Anthropic coding plan; 256000 for the rest.
+`scripts/set-gw-ctx.sh` raises the ceilings. The `CONTEXT_LIMIT_PCT` /
+`CONTEXT_LIMIT_CEILING` entries in `.env.example` are not read by the sync.
 
 Result in opencode config:
 
@@ -536,7 +557,7 @@ Result in opencode config:
           "temperature": true,
           "tool_call": true,
           "cost": { "input": 15, "output": 75, "cache_read": 1.5, "cache_write": 18.75 },
-          "limit": { "context": 160000, "output": 24000 },
+          "limit": { "context": 200000, "output": 24000 },
           "modalities": { "input": ["text", "image", "pdf"], "output": ["text"] },
           "status": "active"
         }
@@ -564,13 +585,18 @@ make test          # Run all stages (excludes live upstream API tests)
 make test-live     # Run all stages including live upstream API tests
 ```
 
+`make test` first runs the OpenCode plugin Bun tests, then `tests/run_all.sh`:
+
 1. Lua unit tests via `resty` CLI inside the APISIX container
-2. Config validation: 25 scripts (YAML, SQL, TOML, JSON, dashboard structure, migrations)
-3. Billing totals static analysis: syntax, strict mode, error handling
-4. Integration: black-box HTTP against the running stack (llamafile e2e,
-   event_id alignment, data flow, cost e2e, Grafana panel checks)
-5. Repository hooks: pre-commit and pre-push hooks present and wired
-6. E2E: real Go API calls (gated behind `RUN_LIVE_API_TESTS=1`)
+2. Script tests (`tests/scripts/`)
+3. Config validation: 27 scripts (YAML, SQL, TOML, JSON, dashboard structure, migrations, systemd units)
+4. Billing totals static analysis: syntax, strict mode, error handling
+5. Integration: black-box HTTP against the running stack (llamafile e2e,
+   event_id alignment, data flow, cost e2e, Grafana panel and tier-list hover checks)
+6. Repository hooks: pre-commit and pre-push hooks present and wired
+7. E2E: real Go API calls (runs when `OPENCODE_API_KEY` is set; live calls
+   need `RUN_LIVE_API_TESTS=1`, which `make test-live` sets)
+8. Security lockdown matrix (only against the live stack; `make gw-security-matrix`)
 
 ---
 
@@ -582,20 +608,34 @@ The stack is owned by the systemd user unit `gateway-compose`
 (`make gw-start` installs it with linger). Start/stop/restart go through
 systemctl so an unmanaged compose stack never fights the unit's restart
 ownership. The unit sets `Restart=no` on purpose: recovery is owned by the
-`gateway-compose-healthcheck.timer` supervisor, which probes every 2 minutes
+`gateway-compose-healthcheck.timer` supervisor, which probes every 5 minutes
 and re-runs `make gw-start` (inactive unit) or `make gw-restart` (active but
 unhealthy).
+
+`make gw-install-timers` (re)installs the maintenance timers:
+
+| Timer | Schedule | Job |
+|-------|----------|-----|
+| `gateway-compose-healthcheck` | every 5 min | probe the stack, recover if down |
+| `gateway-usefulness-crunch` | daily 00:00 | crunch the last day of signals, then rebuild `session_model_facts` |
+| `gateway-ch-backup` | daily 02:30 | ClickHouse backup to `GW_BACKUP_DIR` |
+| `gateway-model-attribution-check` | daily 06:00 | read-only model-attribution drift guard |
+| `gateway-provider-sync` | hourly | refresh provider pricing, alert on unpriced traffic |
+| `gateway-score-refit` | weekly, Sun 03:00 | converge purpose tags, rebuild session facts |
 
 | Target                              | Description |
 |-------------------------------------|-------------|
 | `make gw-build`                     | Build container images |
 | `make gw-start`                     | Start stack via systemd (installs boot unit), apply routes/schema/catalog |
-| `make gw-stop`                      | Stop stack via systemd (keep volumes) |
-| `make gw-restart`                   | Restart the stack via systemd, apply routes/schema/catalog |
+| `make gw-stop CONFIRM=1`            | Stop stack via systemd with no restart (refused without `CONFIRM=1`; takes the gateway down for every client, prefer `gw-restart`) |
+| `make gw-restart`                   | Restart the stack via systemd (recreates all containers), apply routes/schema/catalog |
 | `make gw-update`                    | Build images, redeploy changed services, apply routes/schema/catalog |
+| `make gw-reload-plugins`            | Hot-reload APISIX when `plugins/custom/*.lua` changed (`FORCE=1` to always) |
 | `make gw-verify`                    | Health report: status + one request through the gateway |
+| `make gw-healthcheck`               | Probe the stack and recover if down (`gw-healthcheck-probe` probes only) |
+| `make gw-install-timers`            | (Re)render and enable the maintenance timers |
 | `make gw-status`                    | Show systemd unit + containers |
-| `make gw-logs`                      | Tail container logs |
+| `make gw-logs`                      | Show the latest 200 gateway log lines (optional `SVC=`) |
 | `make gw-shell`                     | Exec into APISIX container |
 | `make gw-restart-service SVC=name`  | Restart one existing service without recreating it |
 | `make gw-recreate-service SVC=name` | Recreate one service from the current compose |
@@ -604,6 +644,28 @@ unhealthy).
 | `make gw-systemd-logs`              | Tail gateway systemd unit logs |
 | `make ch-migrate`                   | Apply pending ClickHouse schema migrations |
 | `make ch-migrate-status`            | Show ClickHouse migration version |
+| `make ch-migrate-force V=N`         | Clear a dirty migration state and re-run |
+| `make ch-provision`                 | (Re)apply ClickHouse users and grants from `.env` |
+
+### Telemetry, Cost, and Scoring Maintenance
+
+Data-repair targets are idempotent and dry-run unless `APPLY=1`.
+
+| Target | Description |
+|--------|-------------|
+| `make gw-sync-providers` | Refresh provider pricing and guard unpriced traffic (exits 1 on drift) |
+| `make gw-verify-pricing` | Guard only: fail if recent priced-provider traffic resolved to unknown cost |
+| `make gw-recalc-costs` | Recalculate historical cost (`LIMIT=`, `DAYS=`, `SOURCE=`, `MODEL=a,b`) |
+| `make gw-sync-model-registry` | Sync `model-registry.yaml` and provider `local` flags into ClickHouse |
+| `make gw-crunch-usefulness` | Run the rejection-language cruncher now (`DAYS=`, `REBUILD=1`, `SINCE=`) |
+| `make gw-build-session-facts` | Rebuild `session_model_facts` (shadow table + atomic swap) |
+| `make gw-refit-score` | Converge purpose tags and rebuild session facts (same as the weekly timer) |
+| `make gw-recrunch-signals` | Recompute `request_signals` over the retained range, then rebuild facts |
+| `make gw-fix-model-attribution` / `gw-check-model-attribution` | Repair / check model identity across telemetry tables |
+| `make gw-backfill-buffered` | Classify historical single-burst SSE rows |
+| `make gw-backfill-{moderation,benchmark,utility}-purpose` | Tag historical non-experience traffic so scoring excludes it |
+| `make gw-backfill-provider-refused` | Mark historical provider content-filter refusals |
+| `make gw-backup` / `gw-backup-status` | Run the ClickHouse backup now / show backup state |
 
 Notes: `gw-restart` force-recreates every container from the current compose
 and does not preserve running containers or apply compose network changes
@@ -633,13 +695,13 @@ grafana, clickhouse, vector, openbao, prometheus, and etcd.
 | Target | Description |
 |--------|-------------|
 | `make lint` | Shell syntax + YAML validation |
-| `make type-check` | Lua syntax check via `resty` in Podman |
-| `make test` | Run all test stages (excludes live upstream API) |
+| `make type-check` | Lua syntax check via `resty` in Podman, then `plugin-type-check` |
+| `make test` | Plugin Bun tests + all test stages (excludes live upstream API) |
 | `make test-live` | Run all stages including live upstream API tests |
 | `make check` | lint + type-check + test |
 | `make check-push` | check + E2E tests (if Go key set) |
 | `make plugin-install` | Install the gateway OpenCode plugin's Bun deps (`BUN=` overridable) |
-| `make plugin-type-check` | TypeScript check of the OpenCode plugin via Bun |
+| `make plugin-type-check` | TypeScript check of the OpenCode plugin (Bun, or node `tsc` when Bun is absent) |
 | `make plugin-test` | Run the OpenCode plugin's Bun test suite |
 
 ---

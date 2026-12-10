@@ -16,7 +16,7 @@
 - [REQ-USEFULNESS-TELEMETRY](../requirements/REQ-USEFULNESS-TELEMETRY.md): requirements owned by this spec
 - [SPEC-BILLING-TELEMETRY.md](SPEC-BILLING-TELEMETRY.md): existing sse-usage → usage_log write path being extended
 - [SPEC-DASHBOARD.md](SPEC-DASHBOARD.md): dashboard conventions this dashboard follows
-- `res/scripts/backfill-reasoning-tokens.sh`: the batch-script precedent mirrored here
+- `res/scripts/backfill/backfill-reasoning-tokens.sh`: the batch-script precedent mirrored here
 
 ---
 
@@ -194,7 +194,7 @@ title generator%'`). Same targeted signal delete as benchmark. Applied
 2026-11-29: 546 request_log + 473 usage_log rows tagged, signals_left=0.
 Title generation faked the retention label (a bot "returns" every
 conversation): minicpm5-1b's 90 "sessions" at 98.9% return were title
-calls. `res/scripts/refit-score.sh` runs the utility + benchmark backfills
+calls. `res/scripts/telemetry/refit-score.sh` runs the utility + benchmark backfills
 before every fact rebuild so new synthetic rows converge weekly.
 
 ### 2.3 Schema: `conf/sql/migrations/000008_add_ttft_duration.{up,down}.sql`
@@ -222,7 +222,7 @@ SELECT (zeros).
 
 ## 3. Cruncher
 
-### 3.1 Orchestrator `res/scripts/crunch-usefulness.sh`
+### 3.1 Orchestrator `res/scripts/telemetry/crunch-usefulness.sh`
 
 Mirrors `backfill-reasoning-tokens.sh` (curl + ClickHouse HTTP, `set -euo
 pipefail`, flags `--dry-run --rebuild --days N --since TS --limit N`, env
@@ -517,7 +517,7 @@ rejection factor pick them up with no downstream schema change.
   metadata (`$sse_model`/`$sse_stream` -> payload `model`/`stream`); Vector
   reads the structured fields, never the body. The metadata is stored in etcd
   (APISIX does not read it from `plugin_attr`) and seeded from the top-level
-  `plugin_metadata` block in `conf/apisix.yaml` by `res/scripts/seed-routes.sh`. Without this, over-cap requests were
+  `plugin_metadata` block in `conf/apisix.yaml` by `res/scripts/lifecycle/seed-routes.sh`. Without this, over-cap requests were
   stored with `model=''` and dropped from every per-model view (score card,
   session abandonment) instead of counting with zero observed signals.
 - Guard-side audit sinks (`/var/log/workspace-guard/`, root-only, C-7)
@@ -739,7 +739,7 @@ goalposts and neutral factors with empirical-Bayes behavioral rates:
   ("habit, context"), never in the headline.
 - **RETIRED retention composite**: the original Option A headline was
   `sigmoid(learned weights · features)` on the 7-day return label
-  (`res/scripts/fit-score-model.py`, `scoring_model_weights`, migrations
+  (`res/scripts/telemetry/fit-score-model.py`, `scoring_model_weights`, migrations
   000021/000022). Retired 2026-11-29 after operator review: its holdout
   signal was a session-length artifact (AUC 0.715 → 0.536 without
   `logturns`), low-data models rode the intercept to the top, and
@@ -767,7 +767,7 @@ Conventions: identical to SPEC-DASHBOARD §3 variables plus:
   `exclude : no` (default `exclude`, `allValue: yes` per REQ-DASHBOARD
   FR-3.3). All score panels (p40/p47/p50) append
   `AND ('${include_local}' = 'yes' OR model NOT IN (SELECT model FROM llm_gateway.model_registry WHERE is_local = 1))`; `model_registry` is
-  materialized by `res/scripts/sync-model-registry.sh` (`make
+  materialized by `res/scripts/telemetry/sync-model-registry.sh` (`make
   gw-sync-model-registry`) from `conf/providers/*.yaml` `local: true`
   flags. Migrated timing (2026-09-17) also lights the speed and avg-latency
   panels for all models: the migration writes `duration_ms` /
@@ -778,7 +778,7 @@ Conventions: identical to SPEC-DASHBOARD §3 variables plus:
   the old first-non-reasoning rule are repaired in place without re-pricing by
   `make gw-backfill-migrated-ttft APPLY=1` (SPEC-STATS-MIGRATION §6.1); live
   provider rows with the same thinking-latency inflation are repaired by
-  `make gw-backfill-ttft-reasoning APPLY=1` (`res/scripts/backfill-ttft-reasoning.sh`).
+  `make gw-backfill-ttft-reasoning APPLY=1` (`res/scripts/backfill/backfill-ttft-reasoning.sh`).
 - Relevance gate CTE used by every per-model query:
 ```sql
 WITH gated AS (
@@ -820,18 +820,18 @@ dashboard refresh stays 5s (reads are tiny aggregates over
 ### 7.1 Scheduling (REQ NFR-1.6)
 
 `res/systemd/templates/gateway-usefulness-crunch.service.j2` (Type=oneshot,
-runs `res/scripts/crunch-usefulness.sh --days 1` as the deploy user with
+runs `res/scripts/telemetry/crunch-usefulness.sh --days 1` as the deploy user with
 `CLICKHOUSE_HOST=localhost`, `EnvironmentFile=.env`, and
 `Environment=PODMAN_PATH={{ podman_path }}`) + `gateway-usefulness-crunch.timer.j2`
 (`OnCalendar=*-*-* 00:00:00`, `Persistent=true` to catch missed runs after
 downtime, `Unit=` bound, `RandomizedDelaySec=300`). `make
 gw-crunch-usefulness` runs the script directly (manual/same code path);
 `make gw-install-crunch-timer` renders and enables the maintenance timers via
-`res/scripts/gateway-systemd.sh timers`.
+`res/scripts/lifecycle/gateway-systemd.sh timers`.
 
 The model-attribution drift guard is scheduled the same way:
 `gateway-model-attribution-check.service.j2` runs
-`res/scripts/fix-model-attribution.sh --check` (read-only) and
+`res/scripts/cost/fix-model-attribution.sh --check` (read-only) and
 `gateway-model-attribution-check.timer.j2` fires daily at 06:00
 (`Persistent=true`, `RandomizedDelaySec=300`). A nonzero exit lands in the
 journal, so an attribution regression is caught instead of shrinking the
@@ -840,7 +840,7 @@ on demand.
 
 The maintenance units (`gateway-usefulness-crunch`, `gateway-ch-backup`,
 `gateway-model-attribution-check`)
-are rendered from those templates by `res/scripts/gateway-systemd.sh` alongside
+are rendered from those templates by `res/scripts/lifecycle/gateway-systemd.sh` alongside
 `gateway-compose.service` (NFR-1.6: scheduling ships with deployment
 automation; the Makefile target uses the same rendering path, no file copies).
 Two unit settings are deliberately absent, because the host runs the
@@ -881,9 +881,9 @@ All wired into `tests/run_all.sh` stages and gated by `make check`.
 | `conf/sql/migrations/000008_add_ttft_duration.{up,down}.sql` | usage_log columns + MV recreation |
 | `conf/sql/clickhouse-init.sql` | same, initdb path |
 | `conf/profanity/en.txt`, `vader-negative.txt`, `frustration-phrases.txt`, `fuzzy-blocklist.txt` | vendored dictionaries (snapshots; blocklist generated) |
-| `res/scripts/update-dictionaries.sh` | dictionary refresh + blocklist generation |
-| `res/scripts/crunch-usefulness.sh` | orchestrator |
-| `res/scripts/fix-model-attribution.sh` + `conf/sql/ops/fix-model-attribution/*` | idempotent three-table (request_log/usage_log/billing_ledger) model-identity fixer: shadow copy -> row-count verify -> EXCHANGE, registry canonicalization, `billing_ledger_mv` drop/recreate from `mv-create.sql`; `--check` runs `drift-check.sql` read-only and exits nonzero on any cross-table/signal disagreement or garbage raw |
+| `res/scripts/telemetry/update-dictionaries.sh` | dictionary refresh + blocklist generation |
+| `res/scripts/telemetry/crunch-usefulness.sh` | orchestrator |
+| `res/scripts/cost/fix-model-attribution.sh` + `conf/sql/ops/fix-model-attribution/*` | idempotent three-table (request_log/usage_log/billing_ledger) model-identity fixer: shadow copy -> row-count verify -> EXCHANGE, registry canonicalization, `billing_ledger_mv` drop/recreate from `mv-create.sql`; `--check` runs `drift-check.sql` read-only and exits nonzero on any cross-table/signal disagreement or garbage raw |
 | `res/scripts/usefulness/cruncher.lua` | matching core (pure stdlib Lua) |
 | `conf/grafana/dashboards/gateway-model-experience.json` + `gateway-model-performance.json` | dashboards |
 | `Makefile` | `gw-update-dictionaries`, `gw-crunch-usefulness` targets |
@@ -895,10 +895,10 @@ All wired into `tests/run_all.sh` stages and gated by `make check`.
 |-----------|--------|----------|
 | TTFT/duration capture | Implemented | plugins/custom/sse-usage.lua, sse_usage_lib.lua; tests/lua/test_sse_usage_lib.lua (content_detection_tests) |
 | Migration 000008 + MV wiring | Implemented | conf/sql/migrations/000008_add_ttft_duration.{up,down}.sql; conf/sql/clickhouse-init.sql |
-| Dictionaries vendored + refresh target | Implemented | conf/profanity/*; res/scripts/update-dictionaries.sh; make gw-update-dictionaries |
-| Cruncher (shell + Lua) | Implemented | res/scripts/crunch-usefulness.sh, res/scripts/usefulness/cruncher.lua; make gw-crunch-usefulness |
+| Dictionaries vendored + refresh target | Implemented | conf/profanity/*; res/scripts/telemetry/update-dictionaries.sh; make gw-update-dictionaries |
+| Cruncher (shell + Lua) | Implemented | res/scripts/telemetry/crunch-usefulness.sh, res/scripts/usefulness/cruncher.lua; make gw-crunch-usefulness |
 | request_signals table | Implemented | migration 000008 + conf/sql/clickhouse-init.sql |
-| systemd timers (daily maintenance) | Implemented | res/systemd/templates/gateway-{usefulness-crunch,ch-backup}.{service,timer}.j2; rendered by res/scripts/gateway-systemd.sh (`timers`) + make gw-install-crunch-timer |
+| systemd timers (daily maintenance) | Implemented | res/systemd/templates/gateway-{usefulness-crunch,ch-backup}.{service,timer}.j2; rendered by res/scripts/lifecycle/gateway-systemd.sh (`timers`) + make gw-install-crunch-timer |
 | model experience + performance dashboards | Implemented | conf/grafana/dashboards/gateway-model-{experience,performance}.json; tests/config/test_dashboard_{experience,performance}.sh |
 | Tests | Implemented | tests/lua/test_usefulness_cruncher.lua; tests/integration/test_crunch_idempotency.sh; extended test_clickhouse_sql.sh, test_grafana_provisioning.sh, dashboard_assert.sh |
 | Friction telemetry (§5) | Implemented | migration 000009 + crunch INSERT expressions + panels 42-43; live backfill 2026-09-16 |
@@ -911,7 +911,7 @@ All wired into `tests/run_all.sh` stages and gated by `make check`.
 | Friction row + readable score cards (operator order 2026-09-22) | Implemented | p42 friction rate moved to its own full-width row between the score/session-depth pair and the detail tables (layout: 47 → 40/37 → 42 → 34/43; p34/p43 widened 8 → 12 columns); p47 gains a how-to-read intro card defining Overall, PAI and Reliability, the verdict bands and the request gate; the hover popover labels are spelled out (PAI (adherence), Your rejections, Switched away, Your cancels, Provider aborts, Friction /100) with the formula in the header and an index footer, and cards grow to 205px (h=18) so the full popover fits unclipped; hover overlay gets a white-theme background via `body.theme-light & .gw-pop` since the `--grafana-*` tokens never resolve; p42's friction legend/tooltip gets `byFrameRefID` display names so the raw `A`/`B`/`C` refIds no longer show; panel-order/grouping, intro, hover-theme and legend-name assertions added; intro reworded as a short scannable definition list and the per-verdict colored borders (card top accents, intro left accent) removed for the plain-border aesthetic; p42 buckets switched from hourly to daily (`toStartOfDay`, volume-weighted) so sparse hours no longer pin the axis; daily-bucket and no-colored-border assertions added; 2026-11-07: intro card and tooltip rewritten as short sentences and now define every term (Overall, PAI, Reliability, index, goalpost, bands, friction); friction labelled with its per-100-requests unit and marked not scored on the hover face; plain-language-definition and unit assertions added to test_dashboard_experience.sh |
 | Stream reliability + TTFT (operator order 2026-09-22) | Implemented | p31 renamed "Stream Reliability" and gains a completed share (`aborted=0 AND is_stream=1` over the `is_stream=1` cohort) so the three outcomes read as one 100% split; new p48 "Stream Responsiveness (TTFT)" stat added (TTFT p50/p95 + goodput within 2s); p30/p44 token speeds now use the `count:tok/s` unit so `77788.86` renders `77.79K tok/s`; layout 30/44 → 31/48 → 36/45; panel-count assertions 5→6 (total 32→33, api_key 22→23); follow-up same day: p31 outcomes stacked vertically, the waste/cost pair swapped (p45 left, p36 right), the speed values sized to 12px so the bars keep clear separation from the value text, and the waste tiles colored red (`#f25f5c`) to mark them as loss |
 
-| Crunch timer + truncated-body attribution fix (2026-09-27) | Implemented | the nightly cruncher had never succeeded: the unit carried `NoNewPrivileges=true` (and `PrivateTmp`), and under the host-exec shell guard both settings made the guard refuse its `/bin/bash` file-capability exec (exit 3), so `request_signals` stopped at the last manual crunch (2026-09-24); the script then also needed `PODMAN_PATH` to avoid the unapproved `/usr/local/bin/podman`. The maintenance units are now templated (`res/ansible/templates/*.j2`), rendered and enabled by `res/ansible/compose.yml` (also via `make gw-install-crunch-timer --tags timers`), with NNP/PrivateTmp omitted and PODMAN_PATH injected. Over-cap request attribution is fixed at the source: `sse-usage.access` decodes the full request body via `core.request.get_request_body_table` (the prior `core.request.get_body()` call returns a raw string, so the old table branch never ran) and publishes `ctx.var.sse_model`/`sse_stream`; the global http-logger `log_format_extra` plugin_metadata (in etcd, seeded from the top-level `plugin_metadata` block in `conf/apisix.yaml` by `res/scripts/seed-routes.sh`) adds them to every log entry; Vector reads the structured fields instead of re-parsing the 256 KiB-truncated body, so those requests count under the right model with `parsed=0`/zero signals (FR-2.7). The generated VRL canonicalization was also corrected (the `??` operator does not default on null) so a model absent from the registry canonicalizes to its last segment instead of `''`. New `tests/config/test_systemd_units.sh`; extended `tests/config/test_vector_toml.sh`, `test_config_yaml.sh`; live backfill reapplied |
+| Crunch timer + truncated-body attribution fix (2026-09-27) | Implemented | the nightly cruncher had never succeeded: the unit carried `NoNewPrivileges=true` (and `PrivateTmp`), and under the host-exec shell guard both settings made the guard refuse its `/bin/bash` file-capability exec (exit 3), so `request_signals` stopped at the last manual crunch (2026-09-24); the script then also needed `PODMAN_PATH` to avoid the unapproved `/usr/local/bin/podman`. The maintenance units are now templated (`res/ansible/templates/*.j2`), rendered and enabled by `res/ansible/compose.yml` (also via `make gw-install-crunch-timer --tags timers`), with NNP/PrivateTmp omitted and PODMAN_PATH injected. Over-cap request attribution is fixed at the source: `sse-usage.access` decodes the full request body via `core.request.get_request_body_table` (the prior `core.request.get_body()` call returns a raw string, so the old table branch never ran) and publishes `ctx.var.sse_model`/`sse_stream`; the global http-logger `log_format_extra` plugin_metadata (in etcd, seeded from the top-level `plugin_metadata` block in `conf/apisix.yaml` by `res/scripts/lifecycle/seed-routes.sh`) adds them to every log entry; Vector reads the structured fields instead of re-parsing the 256 KiB-truncated body, so those requests count under the right model with `parsed=0`/zero signals (FR-2.7). The generated VRL canonicalization was also corrected (the `??` operator does not default on null) so a model absent from the registry canonicalizes to its last segment instead of `''`. New `tests/config/test_systemd_units.sh`; extended `tests/config/test_vector_toml.sh`, `test_config_yaml.sh`; live backfill reapplied |
 | Buffered-delivery classification (2026-11-28) | Implemented | the Anthropic coding-plan upstream delivers whole responses in one burst when `thinking.display: "summarized"` is requested (burst share jumped ~3% -> ~90% at the thinking-display rollout), so decode windows collapsed and tok/s vanished. Two-part fix: (1) thinking-display removed from `relay-anthropic-coding-plan` (REQ-PROVIDER-ANTHROPIC FR-2.6) so subscription traffic streams again; (2) explicit `buffered` classification at capture (FR-1.9-1.11): last-chunk stamp + `is_buffered_delivery` (100 ms burst window), migration 000018, idempotent backfill excluding migrated `ocm_` rows; p30/p44/p48 read `buffered=0` only, p48 gains Buffered (%), new p49 reports whole-request throughput for `buffered=1 OR is_stream=0` without ever faking a decode window. Capture also counts Anthropic `content_block_start` as generation start (FR-1.2) so `display: omitted` streams keep a first-token TTFT; `make gw-backfill-ttft-reasoning APPLY=1` repaired 22,090 historical thinking streams (remaining=0) |
 | Moderation-purpose exclusion (2026-11-29) | Implemented | moderation/classification calls distorted model experience metrics (luna/minicpm classifier traffic counted as agent experience). Deterministic source tag, no model/key heuristics (§2.5): the moderator sends `x-gateway-purpose: moderation` on every classifier call (`classificationHeaders` in `workspace/moderator/src/generate.ts`, unit-tested), vector + sse-usage persist it into `request_log.purpose` / `usage_log.purpose` (migration 000019), every experience/performance panel and the cruncher fetch-window filter `purpose != 'moderation'`, cost dashboards untouched. Historical rows tagged by the moderator's wire-protocol marker (`moderator_verdict` tool in the persisted body): `make gw-backfill-moderation-purpose APPLY=1` tagged 19,476 request_log + 17,646 usage_log rows (remaining=0); `request_signals` fully recomputed over the retained range with the exclusion. Shared template variables unchanged (five-dashboard byte-identity invariant) |
 | One-shot session gate (2026-11-29) | Implemented | single-request sessions counted as "stayed" in the switch denominator and fed cancel/abort rates, inflating scores for one-shot-heavy models (minicpm5-1b benchmarks). p40/p47 `sess` now `HAVING count() >= 2`; `spd` joins `usage_log` → `request_log` into the same session set; applies to all models, query-time only (no signal change, no re-crunch). Live 30-day check: grok-4.7 switch 29.41% → 50% (Overall 25.7 → 23.3), deepseek-v4.1-flash 19.23% → 20%. §6.1 + four test assertions |
@@ -926,7 +926,7 @@ All wired into `tests/run_all.sh` stages and gated by `make check`.
 | Trailing-window rejection scan + moderator rejections (2026-11-30) | Implemented | operator order: score ALL user messages since the agent response (grouped/chained), and count automatic-moderator rejections for incomplete work. `fetch-window.sql` now builds `last_msg` from every trailing user message (reverse + `arraySlice`, element-passing `arrayMap`, materialized once → memory-bounded on huge bodies; the indexed `msgs[i]` form blew the 8 GiB query limit at 119 GiB), excludes `Automated Moderation:` verdicts from the sentiment blob, and emits a 10th input field `mod_rejections` counting the `⚠️` unfinished-work + answer-continuation verdicts (operator-required + `✅/❔/⏹️` status excluded). `cruncher.lua` `split9→split10` folds `mod_rejections` into `signal_count`; output column 12 unchanged so orchestrator/`insert-request-signals`/`insert-facts.rej_turns`/p40/p50/p51 need no edit (no migration, `dict_version` stable). Recalc: in-place full-range re-crunch (`make gw-recrunch-signals` = `crunch-usefulness.sh --days 400` + `build-session-facts.sh`), no DROP → no dashboard gap, idempotent (aligned hourly DELETE+INSERT, flock), idle CPU/IO; 1,729 windows / 283,422 rows recomputed, facts stable 1,368/1,219/26 (returned 88.38%). §3.2/§5.2/§6.1/§6.4 + lua/SQL tests |
 | Provider refusal 5th factor (2026-11-30) | Implemented | operator order: count provider content-filter blocks against all conversations (a refusal fails the whole session) with equal weight. `usage_log.provider_refused` (000023) + `session_model_facts.refused` (000024); live detection in sse-usage (`event_is_refusal`: Anthropic stop_reason refusal, OpenAI finish_reason content_filter / message.refusal, content-filter error events); historical from opencode sqlite `ContentFilterError` via `make gw-backfill-provider-refused` (maps opencode session/time/model to the nearest gateway request - the 8 historical refusals are live rows, not ocm_) + migration mapping. p40/p50/p51 headline = mean of five EB rates, CI sqrt(Σvar)/5; p50 "Provider refusal rate (95% CI)" column + p51 popover row. Separate from transport aborts. Facts INSERT explicit column list (refused appended after build_version by the migration). Live: 4 refused sessions (opus-5-5 1, fable-5-2 3). §6.4 + lua/SQL/migration tests |
 
-| Score key-scoping + historical model attribution backfill (2026-09-27) | Implemented | the score applied the `api_key` template variable only to the session-abandonment CTE, so selecting a client narrowed "Switched away" while rejections/cancels/aborts stayed fleet-wide; p40/p47 now carry the same client predicate on all four CTEs (`sig` via `request_id IN (SELECT request_id FROM request_log …)` because `request_signals` has no key column), asserted in `tests/config/test_dashboard_experience.sh`. Separately, model identity had drifted across the three telemetry tables (41,180 `request_log` rows lost `model`/`model_raw`/`stream` to the 256 KiB body cap before the metadata fix; probe markers `CONSTPROBE`/`ACCESS_NO_MODEL` and escaped/garbage raws polluted `model_raw`; a stale canonical id mapped `k3` to `kimi-k2.7-code` instead of `kimi-k3`; `usage_log`/`billing_ledger` had their own empty models). `res/scripts/fix-model-attribution.sh` (idempotent three-table fixer, `make gw-fix-model-attribution APPLY=1`, dry-run by default with a shadow post-state report) rebuilds each table through its shadow copy, row-count verified before `EXCHANGE`, canonicalizing `model` from `model_raw` via the registry map and repairing raws from the sibling store (`usage_log` by `request_id`, `billing_ledger` by `event_id`). `billing_ledger_mv` is dropped and recreated from the committed `mv-create.sql` around the swap (its live `create_table_query` backslash-escapes quotes and cannot be replayed), with an exit trap; the whole tree converges on re-run. Live: `model` cross-table mismatches 26,741 → 0, garbage raws 0, empties `request_log` 41,180 → 13,325 (remaining are pre-`request-id` 2026-07 traffic), `usage_log` 82 → 31, `billing_ledger` 56 → 5, and deepseek `Switched away` 58.82% → 0% (attribution, not behaviour). The rejection-signal table was then rebuilt from the canonical DDL (`make gw-crunch-usefulness REBUILD=1 DAYS=120`: 846 hourly windows, 124,085 rows) because its `model` had been baked in by the pre-fix cruncher; stale empty models fell 30,240 → 8,103 (all pre-`request-id`), `request_signals`↔`usage_log` model disagreement fell 22,205 → 0, and the recovered attribution entered the score (all-keys deepseek 84.3 → 86.8). A read-only drift guard (`--check` running `drift-check.sql`) and a daily `gateway-model-attribution-check` timer were then added so this failure mode cannot recur unnoticed; the guard immediately found 12 historical `billing_ledger`↔`usage_log` disagreements (the same event logged as `k3` in one store and `kimi-for-coding` in the other), resolved by making `usage_log` authoritative on disagreement, after which the check returns zero |
+| Score key-scoping + historical model attribution backfill (2026-09-27) | Implemented | the score applied the `api_key` template variable only to the session-abandonment CTE, so selecting a client narrowed "Switched away" while rejections/cancels/aborts stayed fleet-wide; p40/p47 now carry the same client predicate on all four CTEs (`sig` via `request_id IN (SELECT request_id FROM request_log …)` because `request_signals` has no key column), asserted in `tests/config/test_dashboard_experience.sh`. Separately, model identity had drifted across the three telemetry tables (41,180 `request_log` rows lost `model`/`model_raw`/`stream` to the 256 KiB body cap before the metadata fix; probe markers `CONSTPROBE`/`ACCESS_NO_MODEL` and escaped/garbage raws polluted `model_raw`; a stale canonical id mapped `k3` to `kimi-k2.7-code` instead of `kimi-k3`; `usage_log`/`billing_ledger` had their own empty models). `res/scripts/cost/fix-model-attribution.sh` (idempotent three-table fixer, `make gw-fix-model-attribution APPLY=1`, dry-run by default with a shadow post-state report) rebuilds each table through its shadow copy, row-count verified before `EXCHANGE`, canonicalizing `model` from `model_raw` via the registry map and repairing raws from the sibling store (`usage_log` by `request_id`, `billing_ledger` by `event_id`). `billing_ledger_mv` is dropped and recreated from the committed `mv-create.sql` around the swap (its live `create_table_query` backslash-escapes quotes and cannot be replayed), with an exit trap; the whole tree converges on re-run. Live: `model` cross-table mismatches 26,741 → 0, garbage raws 0, empties `request_log` 41,180 → 13,325 (remaining are pre-`request-id` 2026-07 traffic), `usage_log` 82 → 31, `billing_ledger` 56 → 5, and deepseek `Switched away` 58.82% → 0% (attribution, not behaviour). The rejection-signal table was then rebuilt from the canonical DDL (`make gw-crunch-usefulness REBUILD=1 DAYS=120`: 846 hourly windows, 124,085 rows) because its `model` had been baked in by the pre-fix cruncher; stale empty models fell 30,240 → 8,103 (all pre-`request-id`), `request_signals`↔`usage_log` model disagreement fell 22,205 → 0, and the recovered attribution entered the score (all-keys deepseek 84.3 → 86.8). A read-only drift guard (`--check` running `drift-check.sql`) and a daily `gateway-model-attribution-check` timer were then added so this failure mode cannot recur unnoticed; the guard immediately found 12 historical `billing_ledger`↔`usage_log` disagreements (the same event logged as `k3` in one store and `kimi-for-coding` in the other), resolved by making `usage_log` authoritative on disagreement, after which the check returns zero |
 
 | Anthropic Messages URI scope (2026-10-13) | Implemented | the cruncher's URI filter admitted only `/chat/completions` and `/responses`, so Claude traffic on the native routes (`/anthropic/v1/messages`, `/anthropic-coding-plan/v1/messages`, Alibaba `/apps/anthropic/v1/messages`) produced no `request_signals` rows and the score family's `sig INNER JOIN` dropped it from p40/p47 (and p34/p42/p43) entirely while it stayed visible in the `usage_log`-only cost/speed panels. `non-empty-hours.sql` and both `fetch-window.sql` branches now also match `%/v1/messages%`; Anthropic bodies already carry a top-level `messages` array + content-block parts so the existing `last_usr`/marker extraction applies unchanged (top-level `system` excluded; `tool_result`-only turns land `parsed=0`). Regression guards: `tests/config/test_clickhouse_sql.sh` asserts the URI scope in both files; `tests/integration/test_crunch_idempotency.sh` seeds a 6th `/anthropic-coding-plan/v1/messages` row and asserts it is crunched. Backfill with `make gw-crunch-usefulness REBUILD=1 DAYS=<N>` |
 

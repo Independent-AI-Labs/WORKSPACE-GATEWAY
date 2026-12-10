@@ -7,7 +7,7 @@ if [ -n "${SHG_SCRIPT_PATH:-}" ]; then
 fi
 SCRIPT_DIR="$(cd "$(dirname "$_SELF")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-SCRIPT="$REPO_ROOT/res/scripts/opencode-anthropic-max.sh"
+SCRIPT="$REPO_ROOT/res/scripts/access/opencode-anthropic-max.sh"
 
 pass=0
 fail=0

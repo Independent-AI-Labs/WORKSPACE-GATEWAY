@@ -228,7 +228,7 @@ assert_eq "utility backfill tags by the title-generator body marker" "true" \
 FETCH_WINDOW="$REPO_ROOT/conf/sql/ops/crunch-usefulness/fetch-window.sql"
 assert_eq "crunch fetch excludes utility purpose" "true" \
     "$(if grep -qF "purpose NOT IN ('moderation', 'benchmark', 'utility')" "$FETCH_WINDOW"; then printf 'true'; else printf 'false'; fi)"
-REFIT_SH="$REPO_ROOT/res/scripts/refit-score.sh"
+REFIT_SH="$REPO_ROOT/res/scripts/telemetry/refit-score.sh"
 assert_eq "refit converges utility tags before building facts" "true" \
     "$(if grep -qF 'backfill/utility-purpose.sh" --apply' "$REFIT_SH"; then printf 'true'; else printf 'false'; fi)"
 
@@ -365,7 +365,7 @@ assert_eq "crunch block delete is a lightweight row delete" "1" "$LIGHT_DELETE_K
 MUT_SYNC_RC=0
 MUT_SYNC=$(grep -c 'mutations_sync' "$CRUNCH_DELETE" ) || { MUT_SYNC_RC=$?; MUT_SYNC="0"; }
 assert_eq "crunch block delete has no mutations_sync wait" "0" "$MUT_SYNC"
-CRUNCH_SH="$REPO_ROOT/res/scripts/crunch-usefulness.sh"
+CRUNCH_SH="$REPO_ROOT/res/scripts/telemetry/crunch-usefulness.sh"
 BLOCK_FETCH_RC=0
 BLOCK_FETCH=$(grep -cF 'ch_exec_file "$TMP_DIR/fetch.sql"' "$CRUNCH_SH" ) || { BLOCK_FETCH_RC=$?; BLOCK_FETCH="0"; }
 assert_eq "crunch fetches once per block via file streaming" "1" "$BLOCK_FETCH"
@@ -412,7 +412,7 @@ RF_BACKFILL_RC=0
 RF_BACKFILL=$(grep -cF "ContentFilterError" "$REPO_ROOT/res/scripts/backfill/provider-refused.sh") || { RF_BACKFILL_RC=$?; RF_BACKFILL="0"; }
 assert_eq "backfill sources refusals from opencode ContentFilterError" "true" "$(if [ "$RF_BACKFILL" -ge 1 ]; then printf 'true'; else printf 'false'; fi)"
 RF_MIG_RC=0
-RF_MIG=$(grep -cF 'rf = ($19 == "ContentFilterError") ? 1 : 0' "$REPO_ROOT/res/scripts/migrate-opencode-stats.sh") || { RF_MIG_RC=$?; RF_MIG="0"; }
+RF_MIG=$(grep -cF 'rf = ($19 == "ContentFilterError") ? 1 : 0' "$REPO_ROOT/res/scripts/telemetry/migrate-opencode-stats.sh") || { RF_MIG_RC=$?; RF_MIG="0"; }
 assert_eq "migration maps ContentFilterError to provider_refused" "1" "$RF_MIG"
 
 summary

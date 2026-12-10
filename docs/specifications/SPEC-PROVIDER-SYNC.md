@@ -23,7 +23,7 @@
 - [`plugins/custom/provider_sync_pricing.lua`](../../plugins/custom/provider_sync_pricing.lua): provider-aware price resolution and `populate_pricing_cache`
 - [`conf/providers/`](../../conf/providers): 14 provider YAMLs
 - [`conf/apisix.yaml`](../../conf/apisix.yaml): `gateway-provider-sync` route (`/gateway/providers*`)
-- [`res/scripts/opencode-provider-login.sh`](../../res/scripts/opencode-provider-login.sh): client login script
+- [`res/scripts/access/opencode-provider-login.sh`](../../res/scripts/access/opencode-provider-login.sh): client login script
 
 ---
 
@@ -376,8 +376,8 @@ sibling exists unless `--config-file` was passed explicitly.
   `provider-sync.sync()`; with `ts` set it returns a plain miss.
 - `conf/model-registry.yaml` is the single source of truth for canonical ids
   (codegenned into `model_registry.lua` by
-  `res/scripts/gen-model-registry.sh`; CI fails on drift).
-- Historical alias rows are merged by `res/scripts/dedupe-model-history.sh`;
+  `res/scripts/telemetry/gen-model-registry.sh`; CI fails on drift).
+- Historical alias rows are merged by `res/scripts/cost/dedupe-model-history.sh`;
   verbatim strings are preserved in `*_log.model_raw` (migration 000005).
 
 ## 11. Edge Cases & Decisions
@@ -400,10 +400,10 @@ sibling exists unless `--config-file` was passed explicitly.
 | `res/opencode-plugin/workspace-gateway-auth.ts` | OpenCode gateway-auth plugin | metadata-driven device/browser methods |
 | `res/opencode-plugin/workspace-gateway-anthropic-plan.ts` | Client-side Anthropic wrapper engine | re-keys community plugin hook; `client_oauth` flow |
 | `res/opencode-plugin/workspace-gateway-grok.ts` | Client-side Grok OAuth engine | xAI PKCE/device flow; hook and refresh re-keyed to the gateway id |
-| `res/scripts/opencode-client-lib.sh` | Login helpers | `register_auth_plugin` dispatches engine by method flow |
-| `res/scripts/opencode-anthropic-max.sh` | Anthropic Pro/Max installer | community plugin spec + runtime env (no built-in provider override) |
+| `res/scripts/access/opencode-client-lib.sh` | Login helpers | `register_auth_plugin` dispatches engine by method flow |
+| `res/scripts/access/opencode-anthropic-max.sh` | Anthropic Pro/Max installer | community plugin spec + runtime env (no built-in provider override) |
 | `conf/apisix.yaml` | `gateway-provider-sync` route | limit-count 60 RPM |
-| `res/scripts/opencode-provider-login.sh` | Client login | bash+curl+jq only |
+| `res/scripts/access/opencode-provider-login.sh` | Client login | bash+curl+jq only |
 | `tests/lua/test_provider_sync.lua` | Unit tests | simulated ngx + fixtures |
 | `tests/scripts/test_opencode_provider_login.sh` | Script tests | simulated gateway |
 | `tests/scripts/test_opencode_anthropic_max.sh` | Anthropic installer tests | idempotent plugin merge, no provider override |
@@ -419,6 +419,6 @@ sibling exists unless `--config-file` was passed explicitly.
 | Pricing writer split | Implemented | provider_sync_pricing.lua |
 | Provider YAMLs (13) | Implemented | conf/providers/ |
 | Route + rate limit | Implemented | conf/apisix.yaml `gateway-provider-sync` |
-| Client script | Implemented | res/scripts/opencode-provider-login.sh |
-| Anthropic Pro/Max installer | Implemented | res/scripts/opencode-anthropic-max.sh |
+| Client script | Implemented | res/scripts/access/opencode-provider-login.sh |
+| Anthropic Pro/Max installer | Implemented | res/scripts/access/opencode-anthropic-max.sh |
 | Tests (unit/script/integration) | Implemented | tests/lua, tests/scripts, tests/integration |

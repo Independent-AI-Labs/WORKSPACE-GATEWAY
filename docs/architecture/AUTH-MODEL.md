@@ -154,7 +154,8 @@ xAI OAuth token and refresh. The gateway stores no xAI credential. See
    - else `upstream_key` -> that value;
    - else the environment key.
 3. Inject `Authorization: Bearer <upstream key>` and `X-Gateway-*` context
-   headers; set per-key RPM and token/cost budget context.
+   headers; set per-key RPM (`X-Gateway-Rate-Limit-*` headers only, not yet
+   enforced; see OPEN-ISSUES) and token/cost budget context.
 
 Identity binding (target-state) is recorded at issuance; resolution is
 unchanged, so binding does not alter the hot path.

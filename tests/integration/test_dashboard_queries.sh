@@ -52,11 +52,11 @@ if [ "$prom_code" != "200" ]; then
     _SELF="${BASH_SOURCE[0]}"
     case "$_SELF" in /proc/*) _SELF="${SHG_SCRIPT_PATH:-$_SELF}" ;; esac
     DQ_ROOT="$(cd "$(dirname "$_SELF")/../.." && pwd)"
-    if [ ! -f "$DQ_ROOT/res/scripts/gateway-compose.sh" ] && [ -f "$PWD/res/scripts/gateway-compose.sh" ]; then
+    if [ ! -f "$DQ_ROOT/res/scripts/lifecycle/gateway-compose.sh" ] && [ -f "$PWD/res/scripts/lifecycle/gateway-compose.sh" ]; then
         DQ_ROOT="$PWD"
     fi
     if PODMAN_PATH="${PODMAN_PATH:?PODMAN_PATH must be set (the repo Makefile exports it)}" \
-        bash "$DQ_ROOT/res/scripts/gateway-compose.sh" exec prometheus -- \
+        bash "$DQ_ROOT/res/scripts/lifecycle/gateway-compose.sh" exec prometheus -- \
         wget -qO- --timeout=3 http://127.0.0.1:9090/-/healthy; then
         prom_code=200
     fi
@@ -188,7 +188,7 @@ prom_root() {
     local _self="${BASH_SOURCE[0]}"
     case "$_self" in /proc/*) _self="${SHG_SCRIPT_PATH:-$_self}" ;; esac
     local root; root="$(cd "$(dirname "$_self")/../.." && pwd)"
-    [ ! -f "$root/res/scripts/gateway-compose.sh" ] && [ -f "$PWD/res/scripts/gateway-compose.sh" ] && root="$PWD"
+    [ ! -f "$root/res/scripts/lifecycle/gateway-compose.sh" ] && [ -f "$PWD/res/scripts/lifecycle/gateway-compose.sh" ] && root="$PWD"
     printf '%s' "$root"
 }
 
@@ -201,7 +201,7 @@ exec_prom() {
         # 9092 is only published on the test fixture; on the live stack query
         # Prometheus in-container via the reviewed exec wrapper.
         resp="$(PODMAN_PATH="${PODMAN_PATH:?PODMAN_PATH must be set (the repo Makefile exports it)}" \
-            bash "$(prom_root)/res/scripts/gateway-compose.sh" exec prometheus -- \
+            bash "$(prom_root)/res/scripts/lifecycle/gateway-compose.sh" exec prometheus -- \
             wget -qO- --timeout=15 "http://127.0.0.1:9090/api/v1/query?query=$encoded")" || resp=""
     fi
     printf '%s' "$resp"

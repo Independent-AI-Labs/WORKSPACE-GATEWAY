@@ -8,7 +8,7 @@ METRICS_URL="${METRICS_URL:-http://localhost:9100}"
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # /proc/fd execution resolves to /proc; use the caller cwd (repo root).
-if [ ! -f "$REPO_ROOT/res/scripts/gateway-compose.sh" ] && [ -f "$PWD/res/scripts/gateway-compose.sh" ]; then
+if [ ! -f "$REPO_ROOT/res/scripts/lifecycle/gateway-compose.sh" ] && [ -f "$PWD/res/scripts/lifecycle/gateway-compose.sh" ]; then
     REPO_ROOT="$PWD"
 fi
 
@@ -45,7 +45,7 @@ fetch_metrics() {
         return 0
     fi
     PODMAN_PATH="${PODMAN_PATH:?PODMAN_PATH must be set (the repo Makefile exports it)}" \
-        bash "$REPO_ROOT/res/scripts/gateway-compose.sh" exec apisix -- \
+        bash "$REPO_ROOT/res/scripts/lifecycle/gateway-compose.sh" exec apisix -- \
         curl -sS --max-time 10 http://127.0.0.1:9100/apisix/prometheus/metrics
 }
 
@@ -55,7 +55,7 @@ metrics_code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 3 \
 if [ "$metrics_code" != "200" ]; then
     # use the in-container endpoint for the status check
     if PODMAN_PATH="${PODMAN_PATH:?PODMAN_PATH must be set (the repo Makefile exports it)}" \
-        bash "$REPO_ROOT/res/scripts/gateway-compose.sh" exec apisix -- \
+        bash "$REPO_ROOT/res/scripts/lifecycle/gateway-compose.sh" exec apisix -- \
         curl -sS -o /dev/null -w '%{http_code}' --max-time 3 \
         http://127.0.0.1:9100/apisix/prometheus/metrics | grep -q 200; then
         metrics_code=200

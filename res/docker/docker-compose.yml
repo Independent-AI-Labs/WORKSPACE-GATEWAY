@@ -125,7 +125,7 @@ services:
 
   # One-shot schema migration runner (golang-migrate, ClickHouse-KB-recommended).
   # Pinned image; restart:no so it exits after applying migrations.
-  # Invoked by res/scripts/gateway-apply.sh AFTER init.sql (healthcheck-gated) and by
+  # Invoked by res/scripts/lifecycle/gateway-apply.sh AFTER init.sql (healthcheck-gated) and by
   # `make ch-migrate` / `make ch-migrate-status`. Uses the ClickHouse NATIVE
   # protocol (port 9000, not HTTP 8123) - golang-migrate's `clickhouse://`
   # scheme maps to the native protocol. Connects via compose DNS

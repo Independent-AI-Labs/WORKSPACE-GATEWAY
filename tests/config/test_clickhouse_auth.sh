@@ -128,7 +128,7 @@ assert_eq "nightly backup matches system.backups.name by substring" "1" \
 # system.backups is a non-persistent SystemBackups view: it rejects mutations,
 # so the failed-backup cleanup must remove the directory, never ALTER DELETE.
 assert_eq "failed-backup cleanup does not mutate system.backups" "0" \
-    "$(grep -c "$KW_ALTER_TABLE system.backups DELETE" "$REPO_ROOT/res/scripts/gateway-ch-backup.sh")"
+    "$(grep -c "$KW_ALTER_TABLE system.backups DELETE" "$REPO_ROOT/res/scripts/lifecycle/gateway-ch-backup.sh")"
 
 # ── core-utilisation tuning (32-core host) ────────────────────────────────
 # AUDIT-PROVISIONING-2026-11-29 item 3: pool 16 x ratio 2 = 32 merge/mutation

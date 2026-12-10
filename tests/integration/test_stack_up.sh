@@ -170,7 +170,7 @@ step5_admin_api() {
 }
 
 step6_seed_routes() {
-    if bash "$REPO_ROOT/res/scripts/seed-routes.sh" \
+    if bash "$REPO_ROOT/res/scripts/lifecycle/seed-routes.sh" \
         --admin-key "$ADMIN_KEY" \
         --admin-url "http://localhost:9180" \
         --apisix-yaml "$REPO_ROOT/conf/apisix.yaml"; then

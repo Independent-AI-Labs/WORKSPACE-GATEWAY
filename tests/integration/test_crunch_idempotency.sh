@@ -16,7 +16,7 @@ case "$_SELF" in
     /proc/*) _SELF="${SHG_SCRIPT_PATH:-$_SELF}" ;;
 esac
 REPO_ROOT="$(cd "$(dirname "$_SELF")/../.." && pwd)"
-CRUNCH="$REPO_ROOT/res/scripts/crunch-usefulness.sh"
+CRUNCH="$REPO_ROOT/res/scripts/telemetry/crunch-usefulness.sh"
 
 export REPO_ROOT
 # shellcheck source=../../res/scripts/lib-sql.sh

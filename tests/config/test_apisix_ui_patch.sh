@@ -1,6 +1,6 @@
 #!/bin/bash
 # test_apisix_ui_patch.sh: build-time Dashboard rebrand contract for
-# res/scripts/patch-apisix-ui.sh (logo swap + title rewrite + fail-loud).
+# res/scripts/lifecycle/patch-apisix-ui.sh (logo swap + title rewrite + fail-loud).
 set -euo pipefail
 
 _SELF="${BASH_SOURCE[0]}"
@@ -9,7 +9,7 @@ if [ -n "${SHG_SCRIPT_PATH:-}" ]; then
 fi
 SCRIPT_DIR="$(cd "$(dirname "$_SELF")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-PATCHER="$REPO_ROOT/res/scripts/patch-apisix-ui.sh"
+PATCHER="$REPO_ROOT/res/scripts/lifecycle/patch-apisix-ui.sh"
 LOGO="$REPO_ROOT/res/docker/apisix-ui/workspace-ci-logo.svg"
 
 pass=0

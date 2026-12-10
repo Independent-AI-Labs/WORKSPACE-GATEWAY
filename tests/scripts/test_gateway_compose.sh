@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(pwd -P)"
-CLIENT="$REPO_ROOT/res/scripts/gateway-compose.sh"
+CLIENT="$REPO_ROOT/res/scripts/lifecycle/gateway-compose.sh"
 export SHG_SCRIPT_PATH="$CLIENT"
 DRY_RUN=$(make -n gw-restart-service SVC=apisix)
 if grep -qF 'podman-compose' <<< "$DRY_RUN"; then
@@ -23,7 +23,7 @@ if ! grep -qF 'gw-build' <<< "$UPDATE_PLAN"; then
     exit 1
 fi
 
-if ! grep -qF 'admin-key-file' "$REPO_ROOT/res/scripts/seed-routes.sh"; then
+if ! grep -qF 'admin-key-file' "$REPO_ROOT/res/scripts/lifecycle/seed-routes.sh"; then
     echo "route seeding lacks file-based credential input" >&2
     exit 1
 fi
@@ -38,23 +38,23 @@ if ! grep -qF 'gateway-compose-up.sh' "$REPO_ROOT/res/systemd/templates/gateway-
     exit 1
 fi
 
-if ! grep -qF 'flock --close' "$REPO_ROOT/res/scripts/gateway-compose-up.sh"; then
+if ! grep -qF 'flock --close' "$REPO_ROOT/res/scripts/lifecycle/gateway-compose-up.sh"; then
     echo "serialized compose bootstrap leaks its exclusive lock" >&2
     exit 1
 fi
 
-if ! grep -qF 'PROJECT_ROOT/.env' "$REPO_ROOT/res/scripts/gateway-compose-up.sh"; then
+if ! grep -qF 'PROJECT_ROOT/.env' "$REPO_ROOT/res/scripts/lifecycle/gateway-compose-up.sh"; then
     echo "serialized compose bootstrap does not load project interpolation env" >&2
     exit 1
 fi
 
-if ! grep -qF 'compose up -d --no-deps --force-recreate clickhouse' "$REPO_ROOT/res/scripts/gateway-compose-up.sh"; then
+if ! grep -qF 'compose up -d --no-deps --force-recreate clickhouse' "$REPO_ROOT/res/scripts/lifecycle/gateway-compose-up.sh"; then
     echo "serialized compose bootstrap does not isolate ClickHouse startup" >&2
     exit 1
 fi
 
 if ! grep -qF 'for service in vector openbao prometheus grafana etcd' \
-    "$REPO_ROOT/res/scripts/gateway-compose-up.sh"; then
+    "$REPO_ROOT/res/scripts/lifecycle/gateway-compose-up.sh"; then
     echo "serialized compose bootstrap does not start dependencies in order" >&2
     exit 1
 fi
@@ -64,7 +64,7 @@ if ! grep -qF 'kill -TERM "$BAO_PID"' "$REPO_ROOT/res/docker/openbao-entrypoint.
     exit 1
 fi
 
-if ! grep -qF 'Verified exact managed route set' "$REPO_ROOT/res/scripts/seed-routes.sh"; then
+if ! grep -qF 'Verified exact managed route set' "$REPO_ROOT/res/scripts/lifecycle/seed-routes.sh"; then
     echo "route seeding lacks exact-set verification" >&2
     exit 1
 fi

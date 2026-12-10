@@ -3,9 +3,9 @@
 **Date:** 2026-07-17
 
 WORKSPACE-GATEWAY is a multi-tenant LLM gateway on **Apache APISIX 3.18.0**
-(traditional/etcd mode). Six registered custom Lua plugins plus shared Lua
-library modules, OpenBao virtual keys, Kimi OAuth device auth, PII redaction,
-billing-grade ClickHouse accounting, and Prometheus metrics.
+(traditional/etcd mode). Seven registered custom Lua plugins plus shared Lua
+library modules, OpenBao virtual keys, Kimi and OpenAI OAuth device auth, PII
+redaction, billing-grade ClickHouse accounting, and Prometheus metrics.
 
 **Zero sidecars on the request path.** All request-time logic runs in pure
 Lua inside the APISIX Nginx worker.
@@ -39,8 +39,8 @@ Defined in [`conf/apisix.yaml`](../../conf/apisix.yaml), grouped by upstream.
 
 | Route id | Prefix | Auth |
 |----------|--------|------|
-| `relay-anthropic` | `/anthropic/*` | None (bare passthrough) |
-| `relay-anthropic-coding-plan` | `/anthropic-coding-plan/*` | None (bare passthrough) |
+| `relay-anthropic` | `/anthropic/*` | None (bare passthrough); `thinking-display` |
+| `relay-anthropic-coding-plan` | `/anthropic-coding-plan/*` | None (bare passthrough); `thinking-display` |
 
 Two provider-sync entries ride these routes: `workspace-gw-anthropic-api-key`
 (client API key) and `workspace-gw-anthropic-coding-plan-passthrough`
@@ -96,7 +96,7 @@ OAuth exchange runs client-side against Anthropic.
 |----------|--------|------|
 | `gateway-provider-sync` | `/gateway/providers*` | `provider-sync` serves API directly |
 
-## Custom plugins (6 registered)
+## Custom plugins (7 registered)
 
 Registered in `conf/config.yaml`:
 
@@ -106,6 +106,7 @@ Registered in `conf/config.yaml`:
 | `key-meta` | `X-Key-Hash` header for per-key `limit-count` scoping |
 | `provider-oauth` | OAuth device-code auth and token lifecycle (Kimi, OpenAI) |
 | `provider-sync` | Read-only `/gateway/providers` catalog + pricing API |
+| `thinking-display` | Sets `thinking.display: summarized` on Anthropic `/v1/messages` bodies that leave it unset |
 | `sse-usage` | SSE/JSON token extraction; ClickHouse `usage_log` INSERT |
 | `redact` | PII anonymize + re-hydrate |
 
@@ -118,8 +119,12 @@ Registered in `conf/config.yaml`:
 | `provider_sync_catalog.lua` | `provider-sync`  -  provider/model catalog |
 | `provider_sync_pricing.lua` | `provider-sync`  -  sole writer of `pricing:*` in `gateway-cache` |
 | `sse_usage_lib.lua` | `sse-usage` pure logic core |
-| `redact_lib.lua` | `redact` pure logic core |
-| `oauth_device.lua` / `oauth_jwt.lua` / `oauth_store.lua` | `provider-oauth` |
+| `thinking_display_lib.lua` | `thinking-display` pure logic core |
+| `redact_lib.lua` / `redact_walk.lua` | `redact` pure logic core |
+| `upstream_pool_lib.lua` | `key-resolver` upstream key pools |
+| `oauth_device.lua` / `oauth_jwt.lua` / `oauth_store.lua` / `oauth_session.lua` / `oauth_broker.lua` | `provider-oauth` |
+
+Full module list with line counts: [`CUSTOM-PLUGINS.md`](CUSTOM-PLUGINS.md).
 
 ## Built-in plugins (on routes)
 

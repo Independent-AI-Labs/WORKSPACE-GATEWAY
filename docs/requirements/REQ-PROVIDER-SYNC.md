@@ -21,7 +21,7 @@
 - [`plugins/custom/provider_sync_catalog.lua`](../../plugins/custom/provider_sync_catalog.lua): catalog load/enrich/sync logic
 - [`plugins/custom/provider_sync_pricing.lua`](../../plugins/custom/provider_sync_pricing.lua): sole `pricing:*` writer
 - [`conf/providers/`](../../conf/providers): 14 provider definition YAMLs
-- [`res/scripts/opencode-provider-login.sh`](../../res/scripts/opencode-provider-login.sh): thin client login script
+- [`res/scripts/access/opencode-provider-login.sh`](../../res/scripts/access/opencode-provider-login.sh): thin client login script
 - [`res/opencode-plugin/workspace-gateway-auth.ts`](../../res/opencode-plugin/workspace-gateway-auth.ts): gateway-exec OpenCode auth plugin
 - [`conf/apisix.yaml`](../../conf/apisix.yaml): `gateway-provider-sync` route
 
@@ -188,7 +188,7 @@ the APISIX image; provider dir mounted into the container.)
 | FR-2.x sync & enrichment | Implemented | provider_sync_catalog.lua `M.sync` |
 | FR-3.x pricing single writer | Implemented | provider_sync_pricing.lua |
 | FR-4.x endpoints | Implemented | provider-sync.lua `plugin.access` |
-| FR-5.x client script | Implemented | res/scripts/opencode-provider-login.sh (earlier device/API-key installer) |
+| FR-5.x client script | Implemented | res/scripts/access/opencode-provider-login.sh (earlier device/API-key installer) |
 | FR-2.7/2.8 models.dev metadata enrichment | Implemented | provider_sync_catalog.lua `build_models_from_endpoint` + `provider_sync_metadata.lua` |
 | FR-2.9 reasoning variants + modalities | Implemented | `provider_sync_metadata.lua` `variants`/`modalities` |
 | FR-2.10 output clamped to context | Implemented | `provider_sync_metadata.lua` `scale_limit` |

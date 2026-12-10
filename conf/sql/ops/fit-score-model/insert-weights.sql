@@ -1,6 +1,6 @@
 -- Weight insert for the retired retention fit (audit trail only; the serving
 -- score reads the EB quality rates, not these weights). ClickHouse-style query
--- parameters are substituted by res/scripts/fit-score-model.py (its own loader,
+-- parameters are substituted by res/scripts/telemetry/fit-score-model.py (its own loader,
 -- not the shell renderer).
 INSERT INTO {db:String}.scoring_model_weights
     (version, fitted_ts, intercept, w_rej, w_sw, w_ca, w_ab, w_fric,

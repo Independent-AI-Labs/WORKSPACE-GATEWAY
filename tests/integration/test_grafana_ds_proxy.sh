@@ -63,11 +63,11 @@ echo ""
 ch_code_RC=0
 ch_code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 5 "$CH_URL/ping" ) || { ch_code_RC=$?; ch_code="000"; }
 if [ "$ch_code" = "200" ]; then
-    if bash "$REPO_ROOT/res/scripts/seed-clickhouse-dashboard-data.sh" --clickhouse-url "$CH_URL"; then
+    if bash "$REPO_ROOT/res/scripts/telemetry/seed-clickhouse-dashboard-data.sh" --clickhouse-url "$CH_URL"; then
         echo "[INFO] ClickHouse dashboard seed data ready"
         # Tear down on exit so seed rows never linger on live dashboards
         # (the seed model passes the scorecard's >=100 requests gate).
-        trap 'bash "$REPO_ROOT/res/scripts/seed-clickhouse-dashboard-data.sh" --clickhouse-url "$CH_URL" --cleanup' EXIT
+        trap 'bash "$REPO_ROOT/res/scripts/telemetry/seed-clickhouse-dashboard-data.sh" --clickhouse-url "$CH_URL" --cleanup' EXIT
     else
         echo "[FAIL] ClickHouse dashboard seed failed"
         exit 1

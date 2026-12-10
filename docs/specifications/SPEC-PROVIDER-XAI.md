@@ -152,7 +152,7 @@ out of scope.
 | `plugins/custom/cost_calc.lua` | route -> provider attribution |
 | `res/opencode-plugin/workspace-gateway-grok.ts` | client-side xAI OAuth engine |
 | `res/opencode-plugin/workspace-gateway-grok.test.ts` | engine unit tests |
-| `res/scripts/opencode-client-lib.sh` | `engine` dispatch |
+| `res/scripts/access/opencode-client-lib.sh` | `engine` dispatch |
 | `tests/config/test_provider_oauth_routes.sh` | route/provider assertions |
 | `tests/scripts/test_opencode_provider_login.sh` | wrapper registration assertions |
 

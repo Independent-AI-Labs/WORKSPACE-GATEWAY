@@ -76,7 +76,7 @@ Guarantee billing-grade accounting: every request leaves an auditable trail of t
 ### FR-4: Model Canonicalization
 | ID | Requirement |
 |----|-------------|
-| FR-4.1 | `conf/model-registry.yaml` MUST be the single source of truth for model identity, codegenned by `res/scripts/gen-model-registry.sh` into `plugins/custom/model_registry.lua` and the GENERATED block in `conf/vector.toml`. |
+| FR-4.1 | `conf/model-registry.yaml` MUST be the single source of truth for model identity, codegenned by `res/scripts/telemetry/gen-model-registry.sh` into `plugins/custom/model_registry.lua` and the GENERATED block in `conf/vector.toml`. |
 | FR-4.2 | Both Vector (request_log.model) and sse-usage (usage_log.model) MUST store the canonical id; the verbatim wire string MUST be preserved in `model_raw`. |
 | FR-4.3 | The canonicalization algorithm MUST be: lowercase exact hit in alias map; else last-slash-segment hit; else the last segment itself. |
 
@@ -89,7 +89,7 @@ Guarantee billing-grade accounting: every request leaves an auditable trail of t
 ### FR-6: Billing Totals
 | ID | Requirement |
 |----|-------------|
-| FR-6.1 | [`res/scripts/billing-totals.sh`](../../res/scripts/billing-totals.sh) MUST compute daily gateway-side per-provider/model token totals from `request_log` for the previous day (as `ops_admin`, REQ-SECURITY-HARDENING FR-7.4). |
+| FR-6.1 | [`res/scripts/cost/billing-totals.sh`](../../res/scripts/cost/billing-totals.sh) MUST compute daily gateway-side per-provider/model token totals from `request_log` for the previous day (as `ops_admin`, REQ-SECURITY-HARDENING FR-7.4). |
 | FR-6.2 | Billing totals output MUST be logged for audit; upstream provider API comparison and insertion into `billing_discrepancies` is deferred (v2)  -  until then the table stays empty and no divergence is discarded. |
 
 ## 3. Non-Functional Requirements
@@ -137,5 +137,5 @@ Guarantee billing-grade accounting: every request leaves an auditable trail of t
 | FR-3.1-3.6 schema + MV | Implemented (000010/000011 land with REQ-SECURITY-HARDENING) | conf/sql/clickhouse-init.sql; conf/sql/migrations/ |
 | FR-4.1-4.3 canonicalization | Implemented | conf/model-registry.yaml; vector.toml GENERATED block; sse-usage.lua:186-191 |
 | FR-5.1-5.2 cost ownership | Implemented | sse-usage.lua:166-170; clickhouse-init.sql MV |
-| FR-6.1 billing totals | Implemented | res/scripts/billing-totals.sh |
+| FR-6.1 billing totals | Implemented | res/scripts/cost/billing-totals.sh |
 | FR-6.2 upstream comparison | Not implemented | billing-totals.sh v2 comment; billing_discrepancies empty |

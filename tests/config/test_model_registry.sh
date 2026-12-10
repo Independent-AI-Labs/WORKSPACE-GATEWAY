@@ -114,11 +114,11 @@ pass=$((pass + ${LUA_PASS:-0}))
 fail=$((fail + ${LUA_FAIL:-0}))
 
 # ---------- 2. codegen drift check ----------
-if GEN_OUT=$(bash "$REPO_ROOT/res/scripts/gen-model-registry.sh" --check 2>&1); then
+if GEN_OUT=$(bash "$REPO_ROOT/res/scripts/telemetry/gen-model-registry.sh" --check 2>&1); then
     echo "[PASS] generated artifacts in sync with conf/model-registry.yaml"
     pass=$((pass + 1))
 else
-    echo "[FAIL] generated artifacts out of sync -- run res/scripts/gen-model-registry.sh"
+    echo "[FAIL] generated artifacts out of sync -- run res/scripts/telemetry/gen-model-registry.sh"
     echo "$GEN_OUT"
     fail=$((fail + 1))
 fi
@@ -165,7 +165,7 @@ OLD_VRL=$(grep -c 'parse_regex(model_norm' "$VECTOR_TOML" ) || { OLD_VRL_RC=$?; 
 assert_eq "vector.toml has no hand-written model_norm remap" "0" "$OLD_VRL"
 
 # ---------- 5. local-model registry sync (include_local toggle source) ----------
-SYNC_DRY=$(bash "$REPO_ROOT/res/scripts/sync-model-registry.sh" --dry-run)
+SYNC_DRY=$(bash "$REPO_ROOT/res/scripts/telemetry/sync-model-registry.sh" --dry-run)
 SYNC_ROWS=$(printf '%s\n' "$SYNC_DRY" | grep -c $'\t')
 SYNC_LOCAL=$(printf '%s\n' "$SYNC_DRY" | grep -c "minicpm5-2b-fp8-q8_0.gguf	1	llamafile")
 assert_eq "sync dry-run emits one row per registry model" \

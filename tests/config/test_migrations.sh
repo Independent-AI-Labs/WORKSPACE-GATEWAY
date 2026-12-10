@@ -16,7 +16,7 @@ SCRIPT_DIR="$(cd "$(dirname "$_SELF")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 MIGRATIONS_DIR="$REPO_ROOT/conf/sql/migrations"
 COMPOSE_FILE="$REPO_ROOT/res/docker/docker-compose.yml"
-APPLY_FILE="$REPO_ROOT/res/scripts/gateway-apply.sh"
+APPLY_FILE="$REPO_ROOT/res/scripts/lifecycle/gateway-apply.sh"
 MAKEFILE="$REPO_ROOT/Makefile"
 ARCH_FILE="$REPO_ROOT/docs/architecture/TELEMETRY-AND-SCHEMA.md"
 

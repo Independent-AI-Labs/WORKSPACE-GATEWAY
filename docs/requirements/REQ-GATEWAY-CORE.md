@@ -50,7 +50,7 @@ Define the required behavior of the gateway data plane: how it is deployed, whic
 |----|-------------|
 | FR-1.1 | The gateway MUST run APISIX in `role: traditional` with `role_traditional.config_provider: etcd`. |
 | FR-1.2 | The etcd host MUST be `http://etcd:2379` with prefix `/apisix`. |
-| FR-1.3 | Route configuration MUST be seeded into etcd (via [`res/scripts/seed-routes.sh`](../../res/scripts/seed-routes.sh)) from the rendered [`conf/apisix.yaml`](../../conf/apisix.yaml) (rendered from `conf/apisix.yaml.j2`); the data plane MUST NOT run in standalone YAML mode. |
+| FR-1.3 | Route configuration MUST be seeded into etcd (via [`res/scripts/lifecycle/seed-routes.sh`](../../res/scripts/lifecycle/seed-routes.sh)) from the rendered [`conf/apisix.yaml`](../../conf/apisix.yaml) (rendered from `conf/apisix.yaml.j2`); the data plane MUST NOT run in standalone YAML mode. |
 | FR-1.4 | The Admin API MUST be protected by an admin key `${{ADMIN_KEY}}` and expose the admin UI. |
 
 ### FR-2: Routes

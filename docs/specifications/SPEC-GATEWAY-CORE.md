@@ -13,7 +13,7 @@
 - [REQ-GATEWAY-CORE](../requirements/REQ-GATEWAY-CORE.md): requirements
 - [`conf/apisix.yaml`](../../conf/apisix.yaml): route table (rendered from `conf/apisix.yaml.j2`)
 - [`conf/config.yaml`](../../conf/config.yaml): deployment role, plugin list, shared dicts
-- [`res/scripts/seed-routes.sh`](../../res/scripts/seed-routes.sh): seeds etcd on stack start
+- [`res/scripts/lifecycle/seed-routes.sh`](../../res/scripts/lifecycle/seed-routes.sh): seeds etcd on stack start
 - [`docs/runbooks/RUNBOOK-DEPLOYMENT.md`](../runbooks/RUNBOOK-DEPLOYMENT.md): compose stack, image build
 
 ---
@@ -152,7 +152,7 @@ Two isolation guarantees hold between the stacks (W1, W2):
 - No `cors` plugin is configured on any route; callers are server-side agents, not browsers.
 - `relay-llamafile` and `gateway-provider-sync` rate-limit by `remote_addr` (no caller key).
 - `pass_host: node` on relay routes preserves upstream Host; `gateway-provider-sync` uses `pass_host: pass`.
-- Bodies are logged at up to 256 KiB (request) / 1 MiB (response); larger payloads are truncated by http-logger. A truncated request body is no longer valid JSON, so per-request `model`/`stream` are not read from it: `sse-usage` publishes the values it parses at access time (full body) via `ctx.var`, and the global http-logger `log_format_extra` metadata adds them to the log entry, keeping the request attributed to its model with zero parseable signals. That metadata lives in etcd (APISIX ignores `plugin_attr` for it) and is seeded from the top-level `plugin_metadata` block in `conf/apisix.yaml` by `res/scripts/seed-routes.sh`.
+- Bodies are logged at up to 256 KiB (request) / 1 MiB (response); larger payloads are truncated by http-logger. A truncated request body is no longer valid JSON, so per-request `model`/`stream` are not read from it: `sse-usage` publishes the values it parses at access time (full body) via `ctx.var`, and the global http-logger `log_format_extra` metadata adds them to the log entry, keeping the request attributed to its model with zero parseable signals. That metadata lives in etcd (APISIX ignores `plugin_attr` for it) and is seeded from the top-level `plugin_metadata` block in `conf/apisix.yaml` by `res/scripts/lifecycle/seed-routes.sh`.
 
 ## 7. File Map
 
@@ -161,7 +161,7 @@ Two isolation guarantees hold between the stacks (W1, W2):
 | [`conf/apisix.yaml`](../../conf/apisix.yaml) | Rendered route seed (19 routes) |  -  |
 | [`conf/apisix.yaml.j2`](../../conf/apisix.yaml.j2) | Jinja2 template rendered by Ansible |  -  |
 | [`conf/config.yaml`](../../conf/config.yaml) | Deployment mode, plugin registration, shared dicts |  -  |
-| [`res/scripts/seed-routes.sh`](../../res/scripts/seed-routes.sh) | Seeds etcd from apisix.yaml |  -  |
+| [`res/scripts/lifecycle/seed-routes.sh`](../../res/scripts/lifecycle/seed-routes.sh) | Seeds etcd from apisix.yaml |  -  |
 | [`res/docker/docker-compose.yml`](../../res/docker/docker-compose.yml) | Stack definition |  -  |
 | [`res/docker/docker-compose.prod.yml`](../../res/docker/docker-compose.prod.yml) | Isolated prod/staging stack |  -  |
 | [`plugins/custom/`](../../plugins/custom) | Custom plugin sources |  -  |

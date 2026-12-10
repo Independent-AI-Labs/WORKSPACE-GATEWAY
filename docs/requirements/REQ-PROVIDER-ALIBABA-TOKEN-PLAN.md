@@ -151,7 +151,7 @@ work without client-side gateway configuration beyond a base URL.
 
 | Item | Status | Evidence |
 |------|--------|----------|
-| FR-1.x 2 routes | Implemented | conf/apisix.yaml + conf/apisix.yaml.j2 (`relay-alibaba-token-plan`, `relay-alibaba-token-plan-cn`); seeded live via `res/scripts/seed-routes.sh` (19/19 routes) |
+| FR-1.x 2 routes | Implemented | conf/apisix.yaml + conf/apisix.yaml.j2 (`relay-alibaba-token-plan`, `relay-alibaba-token-plan-cn`); seeded live via `res/scripts/lifecycle/seed-routes.sh` (19/19 routes) |
 | FR-3.x provider YAMLs | Implemented | conf/providers/workspace-gw-alibaba-token-plan{-cn,}-passthrough.yaml; provider sync reports 28 enriched models each |
 | Route-provider map | Implemented | plugins/custom/cost_calc.lua `ROUTE_PROVIDERS` (single source, required by sse-usage.lua); activated via a clean `apisix reload` (no container restart) - usage_log `provider_id` now resolves to `workspace-gw-alibaba-token-plan-passthrough` |
 | FR-4.x security (no credential custody) | Implemented | redact pipeline active on both routes (SPEC-REDACT); no credential logged or rewritten |

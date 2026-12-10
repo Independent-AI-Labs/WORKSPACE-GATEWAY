@@ -3,7 +3,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # /proc/fd execution resolves to /proc; use the caller cwd (repo root).
-if [ ! -f "$REPO_ROOT/res/scripts/gateway-compose.sh" ] && [ -f "$PWD/res/scripts/gateway-compose.sh" ]; then
+if [ ! -f "$REPO_ROOT/res/scripts/lifecycle/gateway-compose.sh" ] && [ -f "$PWD/res/scripts/lifecycle/gateway-compose.sh" ]; then
     REPO_ROOT="$PWD"
 fi
 
@@ -24,7 +24,7 @@ openbao_probe() {
         return 0
     fi
     PODMAN_PATH="${PODMAN_PATH:?PODMAN_PATH must be set (the repo Makefile exports it)}" \
-        bash "$REPO_ROOT/res/scripts/gateway-compose.sh" exec openbao -- \
+        bash "$REPO_ROOT/res/scripts/lifecycle/gateway-compose.sh" exec openbao -- \
         curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 2 \
         http://127.0.0.1:8200/v1/sys/health | grep -qE '200|429|501|503'
 }
@@ -119,7 +119,7 @@ bao_write() {
         curl "${args[@]}" "$OPENBAO_ADDR$path"
     else
         PODMAN_PATH="${PODMAN_PATH:?PODMAN_PATH must be set (the repo Makefile exports it)}" \
-            bash "$REPO_ROOT/res/scripts/gateway-compose.sh" exec openbao -- \
+            bash "$REPO_ROOT/res/scripts/lifecycle/gateway-compose.sh" exec openbao -- \
             curl "${args[@]}" "http://127.0.0.1:8200$path"
     fi
 }

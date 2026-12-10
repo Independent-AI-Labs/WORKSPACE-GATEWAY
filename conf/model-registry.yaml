@@ -9,7 +9,7 @@
 # This file is codegenned into:
 #   plugins/custom/model_registry.lua   (Lua, used by APISIX plugins)
 #   conf/vector.toml GENERATED block    (VRL, request_log pipeline)
-# by res/scripts/gen-model-registry.sh. NEVER edit generated outputs by
+# by res/scripts/telemetry/gen-model-registry.sh. NEVER edit generated outputs by
 # hand; edit this file and re-run the generator. CI fails on drift.
 models:
   glm-5.2:
