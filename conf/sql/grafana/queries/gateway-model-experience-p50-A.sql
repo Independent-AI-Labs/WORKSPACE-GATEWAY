@@ -15,9 +15,10 @@
 -- approximation, documented). RANKING: by CI UPPER bound ascending
 -- (conservative for lower-is-better), ranked models first. Evidence gate:
 -- >= 100 turns; the rest display unranked (tier 0) at
--- the bottom. Tier among ranked: raw = 1 + models whose CI upper bound is
--- below this model's lower bound, then a running max in risk order so tiers
--- are monotonic in risk (a worse-risk model never sits above a better one).
+-- the bottom. Tier among ranked: pairwise posterior dominance P(b better) =
+-- Phi((risk_a - risk_b) / sqrt(se_a^2 + se_b^2)) via normal approximation;
+-- b beats a when P >= 0.99. Running max of the dominance count keeps tiers
+-- monotonic in risk; dense_rank keeps tier labels contiguous (no gaps).
 -- Observed 7-day return stays as a context column (repeat-use habit).
 WITH s AS (
     SELECT *
@@ -135,24 +136,47 @@ qc AS (
         least(1, risk + 1.96 * se) AS hi
     FROM qb
 ),
+pairp AS (
+    SELECT
+        a.model AS model,
+        a.risk AS risk,
+        b.model AS bmodel,
+        0.5 * (
+            1 + erf(
+                (a.risk - b.risk)
+                / (sqrt(2) * (sqrt(a.se * a.se + b.se * b.se) + 1e-12))
+            )
+        ) AS p_beaten
+    FROM qc AS a
+    CROSS JOIN qc AS b
+    WHERE a.ranked AND b.ranked
+),
+prank AS (
+    SELECT
+        model,
+        any(risk) AS risk,
+        1 + sumIf(p_beaten, model != bmodel) AS erank,
+        sqrt(sumIf(p_beaten * (1 - p_beaten), model != bmodel)) AS erank_se,
+        countIf(p_beaten >= 0.99 AND model != bmodel) AS dom_better
+    FROM pairp
+    GROUP BY model
+),
+tt AS (
+    SELECT
+        model,
+        erank,
+        erank_se,
+        max(dom_better) OVER (
+            ORDER BY risk ASC, erank ASC, model ASC
+            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+        ) AS raw
+    FROM prank
+),
 t AS (
     SELECT
         model,
-        max(raw) OVER (ORDER BY risk ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS tier
-    FROM (
-        SELECT
-            a.model AS model,
-            any(a.risk) AS risk,
-            -- Better = statistically better (whole CI below our lower bound)
-            -- OR our mean risk sits above their whole CI. The second clause
-            -- stops a wide-CI model from claiming a top tier on overlap alone
-            -- (operator order 2026-12-04: Kimi K3.1 Pro 4.45% sat in S).
-            1 + countIf(b.hi < a.lo OR a.risk > b.hi) AS raw
-        FROM qc AS a
-        CROSS JOIN qc AS b
-        WHERE a.ranked AND b.ranked
-        GROUP BY a.model
-    )
+        dense_rank() OVER (ORDER BY raw ASC) AS tier
+    FROM tt
 )
 SELECT
     m.model AS model,

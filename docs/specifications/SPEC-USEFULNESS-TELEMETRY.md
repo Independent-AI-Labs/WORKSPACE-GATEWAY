@@ -649,10 +649,12 @@ construct, not a summary. It must state that quality risk is the mean of
 | Provider refusals (whole session) | sessions with ≥1 content-filter refusal | all sessions |
 
 It also states the 100-turn rank gate, the empirical-Bayes shrinkage
-formula, the tier rule (1 + number of ranked models that beat it: whole
-CI below this model's lower bound, or this model's mean risk above their
-whole CI; S..F, empty tiers kept), the
-context-only rows, the price-normalise switch and the traffic scope.
+formula, the tier rule (pairwise posterior dominance
+`P(b better than a) = Phi((risk_a - risk_b) / sqrt(se_a^2 + se_b^2)) >= 0.99`;
+running max in risk order then `dense_rank` for contiguous S..F with
+empty rows dropped; hover shows expected rank and approximate 95% rank
+interval), the context-only rows, the price-normalise switch and the
+traffic scope.
 `Friction /100 reqs` is **events per 100 requests**
 (`100 × (guard_blocks + user_rejections + rule_denials) / turns`, p50 and
 p51 alike); it can exceed 100 because one request may carry several
@@ -726,17 +728,18 @@ goalposts and neutral factors with empirical-Bayes behavioral rates:
   (conservative for lower-is-better), ranked models first. **Evidence
   gate**: ranked rows need `turns >= 100` (valid agent turns); the
   rest display unranked (tier 0, flagged) at the bottom. **Tiers by
-  interval overlap plus mean plausibility** among ranked models
-  (`raw = 1 + #{models b : b.hi < a.lo OR a.risk > b.hi}`): a model is
-  beaten by another whose whole CI sits below its lower bound, or whose
-  whole CI sits below its own mean risk. The second clause (operator
-  order 2026-12-04) stops a wide low-sample CI from claiming a top tier
-  on overlap alone (Kimi K3.1 Pro 4.45% sat in S beside Opus 1.12%).
-  Then a **running max in risk order**
-  so tiers are monotonic in risk: a higher-risk model can never sit in a
-  better tier than a lower-risk one. Winner's-curse aware,
-  no precise ranks. Observed 7-day return stays as a labelled context column
-  ("habit, context"), never in the headline.
+  pairwise posterior dominance** among ranked models:
+  `P(b better than a) = 0.5 * (1 + erf((risk_a - risk_b) / (sqrt(2) * sqrt(se_a^2 + se_b^2))))`
+  under the normal approximation; b beats a when this is `>= 0.99`.
+  A model's dominance count is the number of ranked models that beat it,
+  then a **running max in risk order** keeps tiers monotonic in risk.
+  `dense_rank` maps the resulting groups to contiguous tier labels
+  (S = 1, A = 2, ...; no numeric gaps, tiers past 7 collapse into F) and
+  p51 drops empty tier rows. p51's hover shows expected rank
+  (`1 + sum_b P(b better than a)`) and an approximate 95% rank interval
+  from the independent-indicator variance. Wide CIs give probabilities near
+  0.5, so they cannot claim a top tier alone. Observed 7-day return stays as
+  a labelled context column ("habit, context"), never in the headline.
 - **RETIRED retention composite**: the original Option A headline was
   `sigmoid(learned weights · features)` on the 7-day return label
   (`res/scripts/telemetry/fit-score-model.py`, `scoring_model_weights`, migrations
