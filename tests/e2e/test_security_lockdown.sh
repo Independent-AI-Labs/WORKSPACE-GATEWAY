@@ -132,12 +132,12 @@ graf_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 \
 
 # ── 4. etcd RBAC (exec-based; port unpublished) ────────────────────────────
 PODMAN="${PODMAN:-podman}"
-if $PODMAN exec gw-etcd etcdctl get / --prefix --limit=1 >/tmp/gw-sec-etcd.out 2>&1; then
+if $PODMAN exec -e ETCDCTL_USER= gw-etcd etcdctl get / --prefix --limit=1 >/tmp/gw-sec-etcd.out 2>&1; then
     bad "etcd answers UNAUTHENTICATED reads (RBAC not enabled - run make etcd-auth-init)"
 else
     ok "etcd rejects unauthenticated reads"
 fi
-if $PODMAN exec gw-etcd etcdctl --user "root:$ETCD_ROOT_PASSWORD" endpoint health >/tmp/gw-sec-etcd2.out 2>&1; then
+if $PODMAN exec -e "ETCDCTL_USER=root:$ETCD_ROOT_PASSWORD" gw-etcd etcdctl endpoint health >/tmp/gw-sec-etcd2.out 2>&1; then
     ok "etcd root credentials valid"
 else
     bad "etcd root credentials invalid: $(cat /tmp/gw-sec-etcd2.out)"

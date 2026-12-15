@@ -25,8 +25,7 @@ ectl() {
 }
 
 ectl_root() {
-    "$PODMAN" exec "$CONTAINER" etcdctl \
-        --user "root:${ETCD_ROOT_PASSWORD}" \
+    "$PODMAN" exec -e "ETCDCTL_USER=root:${ETCD_ROOT_PASSWORD}" "$CONTAINER" etcdctl \
         --command-timeout=10s "$@"
 }
 
