@@ -250,6 +250,21 @@ assert_eq "migration 000024_facts_refused.down.sql exists" "true" \
 assert_contains "init.sql usage_log carries provider_refused" "$INIT_SQL" "provider_refused          UInt8 DEFAULT 0"
 assert_contains "init.sql facts carry refused" "$INIT_SQL" "refused         UInt8 DEFAULT 0"
 
+# 000025: split combined pushback into user lexical + system verdict columns.
+assert_eq "migration 000025_split_pushback.up.sql exists" "true" \
+    "$(if [ -f "$MIGRATIONS_DIR/000025_split_pushback.up.sql" ]; then printf 'true'; else printf 'false'; fi)"
+SPLIT_UP="$(cat "$MIGRATIONS_DIR/000025_split_pushback.up.sql")"
+assert_contains "000025 adds request_signals.user_signal_count" "$SPLIT_UP" "ADD COLUMN IF NOT EXISTS user_signal_count UInt16 DEFAULT 0"
+assert_contains "000025 adds request_signals.system_rejections" "$SPLIT_UP" "ADD COLUMN IF NOT EXISTS system_rejections UInt16 DEFAULT 0"
+assert_contains "000025 adds session_model_facts.user_rej_turns" "$SPLIT_UP" "ADD COLUMN IF NOT EXISTS user_rej_turns UInt32 DEFAULT 0"
+assert_contains "000025 adds session_model_facts.system_rej_turns" "$SPLIT_UP" "ADD COLUMN IF NOT EXISTS system_rej_turns UInt32 DEFAULT 0"
+assert_eq "migration 000025_split_pushback.down.sql exists" "true" \
+    "$(if [ -f "$MIGRATIONS_DIR/000025_split_pushback.down.sql" ]; then printf 'true'; else printf 'false'; fi)"
+assert_contains "init.sql request_signals carries user_signal_count" "$INIT_SQL" "user_signal_count UInt16 DEFAULT 0"
+assert_contains "init.sql request_signals carries system_rejections" "$INIT_SQL" "system_rejections UInt16 DEFAULT 0"
+assert_contains "init.sql facts carry user_rej_turns" "$INIT_SQL" "user_rej_turns  UInt32 DEFAULT 0"
+assert_contains "init.sql facts carry system_rej_turns" "$INIT_SQL" "system_rej_turns UInt32 DEFAULT 0"
+
 # ── (D) compose `migrate` service integration ───────────────────────────
 compose_body_rc=0
     compose_body="$(cat "$COMPOSE_FILE")" || compose_body_rc=$?

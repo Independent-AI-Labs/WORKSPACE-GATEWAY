@@ -406,7 +406,7 @@ revoke-key: ## Revoke a virtual gateway key (KEY_ID=vgw-xxx required)
 
 lint: ## Lint shell scripts and validate YAML
 	echo "=== Linting shell scripts ==="
-	for f in $$(find . -name '*.sh' -not -path './.git/*'); do \
+	for f in $$(find . -name '*.sh' -not -path './.git/*' -not -path '*/node_modules/*'); do \
 		echo "  checking $$f"; \
 		bash -n "$$f" || { echo "FAIL: $$f"; exit 1; }; \
 	done

@@ -125,6 +125,7 @@ end
 local function build_word_set(st, lines, words, del1, del2)
     for _, w in ipairs(lines) do
         words[w] = true
+        if #w > st.max_word_len then st.max_word_len = #w end
         if #w >= 4 then
             for _, v in ipairs(deletes1(w)) do
                 if not del1[v] then del1[v] = {} end
@@ -146,6 +147,7 @@ function Cruncher.load(prof_path, phrase_path, vader_path, blocklist_path)
         vader = {},
         common = {},
         phrases = {}, anchors = {},
+        max_word_len = 0,
     }
 
     local prof_lines, err = read_dict_lines(prof_path)
@@ -253,6 +255,9 @@ local function match_word_generic(st, tok, words, del1, del2)
 end
 
 function Cruncher.match_profanity(st, tok)
+    if st.words[tok] then return tok end
+    local maxd = max_dist_for(#tok)
+    if #tok > st.max_word_len + maxd then return nil end
     return match_word_generic(st, tok, st.words, st.del1, st.del2)
 end
 
@@ -388,16 +393,15 @@ end
 
 -- Input: 10 TSV fields (message last: it may contain TSV-escaped tabs/newlines):
 -- request_id, model, ts, is_followup, guard_blocks, guard_rules_csv,
--- user_rejections, rule_denials, mod_rejections, message. Fields 5-8 are
+-- user_rejections, rule_denials, system_rejections, message. Fields 5-8 are
 -- friction counts computed by SQL in the orchestrator (SPEC-USEFULNESS-
--- TELEMETRY §5.2); field 9 (mod_rejections) counts trailing moderator
--- unfinished-work / answer-continuation verdicts and is folded into
--- signal_count below. guard_rules_csv is a plain comma-joined id list
--- (TSV-safe: ClickHouse output-escapes quotes, so SQL must not build the
--- array literal) and is re-encoded here into the ClickHouse array format
+-- TELEMETRY §5.2); field 9 (system_rejections) counts trailing moderator/
+-- classification pushback verdicts. guard_rules_csv is a plain comma-joined
+-- id list (TSV-safe: ClickHouse output-escapes quotes, so SQL must not build
+-- the array literal) and is re-encoded here into the ClickHouse array format
 -- via ch_array.
--- Output columns: ... signal_count, signal_weight, then the four friction
--- fields, then dict_version.
+-- Output columns: ... signal_count, user_signal_count, system_rejections,
+-- signal_weight, then the four friction fields, then dict_version.
 local function split10(line)
     local fields = {}
     local pos = 1
@@ -421,11 +425,12 @@ function Cruncher.run_filter(st, dict_version, instream, outstream)
                 io.stderr:write("cruncher: skipping malformed row\n")
             else
                 local request_id, model, ts, is_followup = f[1], f[2], f[3], f[4]
-                local mod_rej = tonumber(f[9]) or 0
+                local sys_rej = tonumber(f[9]) or 0
                 local msg = unescape_tsv(f[10])
                 local parsed = (msg == "") and 0 or 1
                 local r = Cruncher.match_message(st, msg)
-                r.signal_count = r.signal_count + mod_rej
+                local user_sig = r.signal_count
+                r.signal_count = user_sig + sys_rej
                 local rules = {}
                 if f[6] ~= "" then
                     for id in f[6]:gmatch("[^,]+") do rules[#rules + 1] = id end
@@ -435,7 +440,8 @@ function Cruncher.run_filter(st, dict_version, instream, outstream)
                     is_followup, parsed,
                     r.profane, tostring(#r.profane_terms), ch_array(r.profane_terms),
                     r.frustrated, tostring(#r.frustration_terms), ch_array(r.frustration_terms),
-                    tostring(r.signal_count), string.format("%.2f", round2(r.signal_weight)),
+                    tostring(r.signal_count), tostring(user_sig), tostring(sys_rej),
+                    string.format("%.2f", round2(r.signal_weight)),
                     f[5], ch_array(rules), f[7], f[8],
                     escape_tsv(dict_version),
                 }, "\t") .. "\n")

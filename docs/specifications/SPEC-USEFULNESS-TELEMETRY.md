@@ -330,14 +330,14 @@ is_followup, guard_blocks, guard_rules_csv, user_rejections, rule_denials,
 mod_rejections, message; message last, may contain TSV-escaped tabs/newlines:
 orchestrator emits `FORMAT TabSeparated` which escapes newlines as `\n`; Lua
 unescapes). Fields 5-8 are friction counts computed in SQL (§5.2); field 9
-`mod_rejections` counts trailing moderator unfinished-work / answer-continuation
-verdicts and is **folded into `signal_count`** (operator-required verdicts are
-excluded). Writes one TSV result row per input row:
+`mod_rejections` (stored as `system_rejections`) counts trailing moderation/
+classification pushback verdicts. Writes one TSV result row per input row:
 `request_id, model, ts, is_followup, parsed, profane, profane_count,
 [term\t]…, frustrated, frustration_count, [term\t]…, signal_count,
-signal_weight, guard_blocks, guard_rules, user_rejections, rule_denials,
-dict_version`. `signal_count` = profanity + frustration-phrase + VADER-negative
-occurrences **plus mod_rejections**. `signal_weight` = Σ per-instance weights:
+user_signal_count, system_rejections, signal_weight, guard_blocks, guard_rules,
+user_rejections, rule_denials, dict_version`. `signal_count` = user signal
+occurrences **plus system_rejections**; `user_signal_count` = profanity +
+frustration-phrase + VADER-negative occurrences only. `signal_weight` = Σ per-instance weights:
 1.0 for each profanity/frustration-phrase occurrence, `round(|valence|/4.0, 2)`
 for each VADER-negative word occurrence (REQ FR-5.7; the VADER file carries
 `word<TAB>valence` so weights are data-driven, not hardcoded); moderator
@@ -484,15 +484,17 @@ messages** - every user-role message after the last assistant turn - so
 grouped/chained user messages are scored, not just the final one. The messages
 array is materialized once, reversed, and sliced (`arraySlice(rev_msgs, 1,
 trail_n)`, element-passing `arrayMap`, never indexed re-parse) to bound memory
-on huge bodies. Moderator-injected verdicts (`Automated Moderation:`) are
-**excluded from the sentiment blob** (system text, not user sentiment). A
-separate `mod_rejections` field counts trailing verdicts matching
-`Automated Moderation: work appears unfinished` or
-`Automated Moderation: answer the user` (the `⚠️` continuation lines);
-`operator action required` and the `✅/❔/⏹️` status lines are **not**
-rejections. The cruncher folds `mod_rejections` into `signal_count`, so
-`rej_turns` (followup turns with `signal_count > 0`) and the quality-risk
-rejection factor pick them up with no downstream schema change.
+on huge bodies. Moderator/classifier system lines and footers
+(`Automated Moderation:`, `Classifier Decision (`, `System Decision`,
+`Moderator (user-note):`) are **excluded from the sentiment blob** (system
+text, not user sentiment). A separate `system_rejections` field counts only:
+`Automated Moderation: work appears unfinished`,
+`Automated Moderation: answer the user`,
+`Automated Moderation: halt acknowledged`, and
+`stalled decisions stopped continuation` (escalation). Verified completion,
+path-safe, waiting, and operator-action-required lines do **not** count.
+The cruncher stores total `signal_count`, `user_signal_count`, and
+`system_rejections`; facts split `user_rej_turns` and `system_rej_turns`.
 
 ### 5.3 Semantics and known biases
 
@@ -629,7 +631,7 @@ p51 renders S..F rows from the quality-risk CI-overlap tiers (§6.4); chips
 are uniform fixed size (168×134) with a 40px provider icon above a
 human-readable model name (explicit id→name map, e.g. `claude-opus-5-5` →
 `Claude Opus 5.5`) and the risk %; hovering a chip flips up the CSS-only
-popover transplanted from the old cards: five rates ± 95% CI, effective
+popover transplanted from the old cards: six rates ± 95% CI, effective
 token pricing, friction, repeat-use, sessions/turns. p40 remains the same
 risk as a zero-based bargauge (thresholds 2/8). Unranked small samples
 appear only in the p50 table. The former p41 scorecard table and the p47
@@ -638,11 +640,12 @@ cards were removed (2026-09-19 / 2026-11-29).
 The collapsible intro above the lanes (`gw-intro`, open state persisted in
 the URL by `afterRender`) is the operator-facing definition of the
 construct, not a summary. It must state that quality risk is the mean of
-**five** problem rates and give each rate's numerator **and** denominator:
+**six** problem rates and give each rate's numerator **and** denominator:
 
 | Rate | Numerator | Denominator |
 | --- | --- | --- |
-| User & Moderator Pushback | follow-up turns with a rejection signal (`signal_count > 0`) | all follow-up turns (history already holds an assistant reply) |
+| User Pushback | follow-up turns with a user lexical signal (`user_signal_count > 0`) | all follow-up turns (history already holds an assistant reply) |
+| System Pushback | follow-up turns with a moderation/classification pushback verdict (`system_rejections > 0`) | all follow-up turns |
 | User Switched | turns followed by a different model (`switch_away`) | turns followed by any model in the session (`transitions`) |
 | User Cancels | client-stopped streams (`aborted = 1`) | all streams |
 | Provider aborts | provider-dropped streams (`aborted = 2`) | all streams |
@@ -666,7 +669,7 @@ intersection of every clipping ancestor (Grafana's `overflow: hidden`
 panel container plus the scroll viewport), clamps the popover inside that
 safe rect and keeps it adjacent to its chip: 6px below by default, 6px
 above when the bottom is tight, never covering the chip itself;
-`max-height: calc(100vh - 24px)` keeps it on screen. The five problem-rate
+`max-height: calc(100vh - 24px)` keeps it on screen. The six problem-rate
 rows carry `tl-pop-rate` (teal `#70c1b3` label and value on a 10% tint,
 blue `#247ba0` in the light theme) so they read apart from the muted
 context rows, with a hairline between the two blocks.
@@ -697,15 +700,18 @@ goalposts and neutral factors with empirical-Bayes behavioral rates:
   `1.96·sqrt(p(1-p)/(n+κ+1))`. Small samples shrink to the fleet mean
   with wide intervals instead of scoring neutral or dropping off.
   No goalposts, no floor, no clamp.
-- **Rejection term** (2026-11-30): `rej_turns / followup_turns`, where
-  `rej_turns` counts follow-up turns whose **trailing user messages** (all
+- **User Pushback term**: `user_rej_turns / followup_turns`, where
+  `user_rej_turns` counts follow-up turns whose **trailing user messages** (all
   user-role messages since the last assistant turn, grouped/chained included)
-  carry a profanity / frustration-phrase / VADER-negative signal **or** a
-  moderator unfinished-work / answer-continuation verdict (`⚠️` continuation
-  lines; operator-required and `✅/❔/⏹️` status lines excluded). Moderator
-  verdicts are kept out of the sentiment lexicon scan and folded into
-  `signal_count` via the cruncher (§3.2/§5.2). Explicit tool rejections / rule
-  denials / guard blocks remain in `friction` (context), not this rate.
+  carry a profanity / frustration-phrase / VADER-negative signal.
+- **System Pushback term**: `system_rej_turns / followup_turns`, where
+  `system_rej_turns` counts follow-up turns whose trailing messages carry a
+  moderation/classification pushback verdict: unfinished work, answer-the-user,
+  halt acknowledged, or escalation after repeated stalled decisions. Verified
+  completion, path-safe, waiting, and operator-action-required lines are
+  excluded. System lines are kept out of the user sentiment scan. Explicit tool
+  rejections / rule denials / guard blocks remain in `friction` (context), not
+  these rates.
 - **Provider refusal term** (2026-11-30): `refused_sessions / all_sessions`,
   where a session-model is `refused=1` if **any** request carried a provider
   content-filter refusal (`usage_log.provider_refused`). A refusal anywhere

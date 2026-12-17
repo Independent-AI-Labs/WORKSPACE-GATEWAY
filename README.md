@@ -429,8 +429,9 @@ outcomes, and per-model response time:
 ![Gateway Operations & Health dashboard: stream status timeline and response time p50 by model](res/dashboard-model-performance-streams.png)
 
 Model Experience sorts models into S to F tiers by quality risk. Quality risk
-is the mean of five shrunk problem rates: user pushback, mid-session model
-switches, client cancels, provider aborts, and provider refusals. Models need
+is the mean of six shrunk problem rates: user pushback, system pushback,
+mid-session model switches, client cancels, provider aborts, and provider
+refusals. Models need
 100 turns to be ranked; models whose confidence intervals overlap share a
 tier. A "Normalise for price" switch re-buckets tiers by cost:
 

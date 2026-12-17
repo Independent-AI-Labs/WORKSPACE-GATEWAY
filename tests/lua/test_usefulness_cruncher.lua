@@ -89,6 +89,9 @@ do
     assert_eq(Cruncher.match_profanity(st, "shit"), "shit", "fuzzy[21] exact unaffected by blocklist")
     -- Typo recall survives the tightened gates (single-char elongation at len 5).
     assert_eq(Cruncher.match_profanity(st, "fuuck"), "fuck", "fuzzy[22] single-char elongation at len 5")
+    -- Oversized tokens cannot be within the edit-distance bound of any
+    -- dictionary word; skip delete expansion instead of O(n^2) blowup.
+    assert_eq(Cruncher.match_profanity(st, string.rep("a", 200)), nil, "fuzzy[23] long token skipped")
 end
 
 -- ---------- phrase matching (anchor + trigram similarity) ----------
@@ -164,7 +167,7 @@ do
     local out = {}
     local outstream = { write = function(self, chunk) out[#out + 1] = chunk end }
     -- 10-field input contract (SPEC §3.2): friction counts in fields 5-8;
-    -- field 9 = mod_rejections (folded into signal_count); field 10 = message.
+    -- field 9 = system_rejections; field 10 = message.
     -- guard_rules arrives as plain csv (SQL never builds the array literal -
     -- ClickHouse TSV output escapes quotes); Lua re-encodes via ch_array.
     Cruncher.run_filter(st, "abc123", string_stream(
@@ -180,32 +183,42 @@ do
         local f = {}
         for piece in line:gmatch("[^\t]+") do f[#f + 1] = piece end
         if n == 1 then
-            assert_eq(#f, 18, "tsv[1] 18 fields out")
+            assert_eq(#f, 20, "tsv[1] 20 fields out")
             assert_eq(f[1], "r1", "tsv[1] request_id")
             assert_eq(f[5], "1", "tsv[1] parsed")
             assert_eq(f[6], "1", "tsv[1] profane")
             assert_eq(f[7], "1", "tsv[1] profane_count")
             assert_eq(f[8], "['shit']", "tsv[1] profane_terms quoted array (CH TSV)")
             assert_eq(f[12], "2", "tsv[1] signal_count (shit + pathetic)")
-            assert_eq(f[13], "1.68", "tsv[1] signal_weight 1 + 0.675 rounded")
-            assert_eq(f[14], "3", "tsv[1] guard_blocks passthrough")
-            assert_eq(f[15], "['suppress-pipe','suppress-null']", "tsv[1] csv re-encoded to CH array")
-            assert_eq(f[16], "1", "tsv[1] user_rejections passthrough")
-            assert_eq(f[17], "0", "tsv[1] rule_denials passthrough")
-            assert_eq(f[18], "abc123", "tsv[1] dict_version passthrough")
+            assert_eq(f[13], "2", "tsv[1] user_signal_count (shit + pathetic)")
+            assert_eq(f[14], "0", "tsv[1] system_rejections 0")
+            assert_eq(f[15], "1.68", "tsv[1] signal_weight 1 + 0.675 rounded")
+            assert_eq(f[16], "3", "tsv[1] guard_blocks passthrough")
+            assert_eq(f[17], "['suppress-pipe','suppress-null']", "tsv[1] csv re-encoded to CH array")
+            assert_eq(f[18], "1", "tsv[1] user_rejections passthrough")
+            assert_eq(f[19], "0", "tsv[1] rule_denials passthrough")
+            assert_eq(f[20], "abc123", "tsv[1] dict_version passthrough")
         elseif n == 2 then
             assert_eq(f[6], "0", "tsv[2] clean message no profanity")
             assert_eq(f[12], "0", "tsv[2] signal_count 0")
-            assert_eq(f[15], "[]", "tsv[2] empty csv to empty array")
+            assert_eq(f[13], "0", "tsv[2] user_signal_count 0")
+            assert_eq(f[14], "0", "tsv[2] system_rejections 0")
+            assert_eq(f[17], "[]", "tsv[2] empty csv to empty array")
         elseif n == 3 then
             assert_eq(f[5], "0", "tsv[3] empty message parsed=0")
-            assert_eq(f[12], "0", "tsv[3] no mod, no sentiment -> signal_count 0")
+            assert_eq(f[12], "0", "tsv[3] no system signal, no sentiment -> signal_count 0")
+            assert_eq(f[13], "0", "tsv[3] user_signal_count 0")
+            assert_eq(f[14], "0", "tsv[3] system_rejections 0")
         elseif n == 4 then
             assert_eq(f[5], "0", "tsv[4] empty message parsed=0")
-            assert_eq(f[12], "2", "tsv[4] mod_rejections=2 folded into signal_count")
+            assert_eq(f[12], "2", "tsv[4] system_rejections=2 folded into total signal_count")
+            assert_eq(f[13], "0", "tsv[4] user_signal_count 0")
+            assert_eq(f[14], "2", "tsv[4] system_rejections=2")
         else
             assert_eq(f[6], "1", "tsv[5] profane flagged")
-            assert_eq(f[12], "2", "tsv[5] signal_count = 1 profane + 1 mod_rejection")
+            assert_eq(f[12], "2", "tsv[5] signal_count = 1 user + 1 system")
+            assert_eq(f[13], "1", "tsv[5] user_signal_count = 1 profane")
+            assert_eq(f[14], "1", "tsv[5] system_rejections = 1")
         end
     end
     assert_eq(n, 5, "tsv[6] one output row per input row")

@@ -305,10 +305,10 @@ RULE_RE_RC=0
 RULE_RE=$(grep -cF "extractAll(b.req_body, '[(]([a-z][a-z0-9-]+)[)] [(]2[0-9]{3}-[0-9]{2}-[0-9]{2}T')" "$CRUNCH" ) || { RULE_RE_RC=$?; RULE_RE="0"; }
 assert_eq "crunch extracts rule ids anchored before the ISO timestamp" "1" "$RULE_RE"
 
-# Trailing-window rejection scan (AUDIT-SCORING 2026-11-30): score ALL user
-# messages after the last assistant turn (grouped/chained), and count moderator
-# unfinished-work / answer-continuation verdicts as rejections. Operator-required
-# is excluded. Moderator verdicts stay out of the sentiment blob.
+# Trailing-window rejection scan: score ALL user messages after the last
+# assistant turn (grouped/chained), and count the approved system pushback
+# verdicts separately. Operator-required is excluded. System lines stay out
+# of the sentiment blob.
 TRAIL_RC=0
 TRAIL=$(grep -cF 'arraySlice(rev_msgs, 1, trail_n)' "$CRUNCH" ) || { TRAIL_RC=$?; TRAIL="0"; }
 assert_eq "crunch scores the trailing user-message window (reverse + slice)" "1" "$TRAIL"
@@ -318,22 +318,34 @@ assert_eq "crunch counts moderator unfinished-work verdicts" "1" "$MOD_UNF"
 MOD_ANS_RC=0
 MOD_ANS=$(grep -cF "position(t, 'Automated Moderation: answer the user') > 0" "$CRUNCH" ) || { MOD_ANS_RC=$?; MOD_ANS="0"; }
 assert_eq "crunch counts moderator answer-continuation verdicts" "1" "$MOD_ANS"
+MOD_STOP_RC=0
+MOD_STOP=$(grep -cF 'acknowledged' "$CRUNCH" ) || { MOD_STOP_RC=$?; MOD_STOP="0"; }
+assert_eq "crunch counts moderator stop-acknowledged verdicts" "1" "$MOD_STOP"
+MOD_ESC_RC=0
+MOD_ESC=$(grep -cF "position(t, 'stalled decisions stopped continuation') > 0" "$CRUNCH" ) || { MOD_ESC_RC=$?; MOD_ESC="0"; }
+assert_eq "crunch counts moderator escalation verdicts" "1" "$MOD_ESC"
 MOD_OP_RC=0
 MOD_OP=$(grep -cF 'operator action required' "$CRUNCH" ) || { MOD_OP_RC=$?; MOD_OP="0"; }
 assert_eq "crunch excludes operator-required verdicts from rejections" "0" "$MOD_OP"
 MOD_EXCL_RC=0
-MOD_EXCL=$(grep -cF "arrayFilter(t -> position(t, 'Automated Moderation:') = 0, trail_texts)" "$CRUNCH" ) || { MOD_EXCL_RC=$?; MOD_EXCL="0"; }
+MOD_EXCL=$(grep -cF "position(t, 'Automated Moderation:') = 0" "$CRUNCH" ) || { MOD_EXCL_RC=$?; MOD_EXCL="0"; }
 assert_eq "crunch excludes moderator verdicts from the sentiment blob" "1" "$MOD_EXCL"
 MOD_FIELD_RC=0
-MOD_FIELD=$(grep -c 'mod_rejections' "$CRUNCH" ) || { MOD_FIELD_RC=$?; MOD_FIELD="0"; }
-assert_eq "crunch fetch emits mod_rejections in both UNION branches" "true" "$(if [ "$MOD_FIELD" -ge 3 ]; then printf 'true'; else printf 'false'; fi)"
-MOD_BRANCH2_RC=0
-MOD_BRANCH2=$(grep -cF 'toUInt16(0) AS mod_rejections' "$CRUNCH" ) || { MOD_BRANCH2_RC=$?; MOD_BRANCH2="0"; }
-assert_eq "crunch unparseable branch zero-fills mod_rejections (10-field alignment)" "1" "$MOD_BRANCH2"
+MOD_FIELD=$(grep -c 'system_rejections' "$CRUNCH" ) || { MOD_FIELD_RC=$?; MOD_FIELD="0"; }
+assert_eq "crunch fetch emits system_rejections from the single query" "1" "$MOD_FIELD"
+MOD_JOIN_RC=0
+MOD_JOIN=$(grep -cF 'RIGHT JOIN r ON b.event_id = r.event_id' "$CRUNCH" ) || { MOD_JOIN_RC=$?; MOD_JOIN="0"; }
+assert_eq "crunch fetch streams request bodies into the small log hash" "1" "$MOD_JOIN"
+MOD_HASH_RC=0
+MOD_HASH=$(grep -cF "join_algorithm = 'hash'" "$CRUNCH" ) || { MOD_HASH_RC=$?; MOD_HASH="0"; }
+assert_eq "crunch fetch pins hash join to the small log side" "1" "$MOD_HASH"
 CRUNCHER_LUA="$REPO_ROOT/res/scripts/usefulness/cruncher.lua"
 MOD_FOLD_RC=0
-MOD_FOLD=$(grep -cF 'r.signal_count = r.signal_count + mod_rej' "$CRUNCHER_LUA" ) || { MOD_FOLD_RC=$?; MOD_FOLD="0"; }
-assert_eq "cruncher folds mod_rejections into signal_count" "1" "$MOD_FOLD"
+MOD_FOLD=$(grep -cF 'r.signal_count = user_sig + sys_rej' "$CRUNCHER_LUA" ) || { MOD_FOLD_RC=$?; MOD_FOLD="0"; }
+assert_eq "cruncher keeps total signal_count separate from user/system split" "1" "$MOD_FOLD"
+USER_SIG_RC=0
+USER_SIG=$(grep -cF 'tostring(r.signal_count), tostring(user_sig), tostring(sys_rej)' "$CRUNCHER_LUA" ) || { USER_SIG_RC=$?; USER_SIG="0"; }
+assert_eq "cruncher emits total, user and system signal counts" "1" "$USER_SIG"
 SPLIT10_RC=0
 SPLIT10=$(grep -cF 'local function split10(line)' "$CRUNCHER_LUA" ) || { SPLIT10_RC=$?; SPLIT10="0"; }
 assert_eq "cruncher reads the 10-field input contract" "1" "$SPLIT10"
@@ -399,8 +411,8 @@ RF_INSERT=$(grep -cF 'refused, build_version)' "$FACTS_SQL") || { RF_INSERT_RC=$
 assert_eq "facts INSERT uses an explicit column list (refused before build_version)" "1" "$RF_INSERT"
 for f in "$P50_SQL" "$P40_SQL" "$P51_SQL"; do
     RF_MEAN_RC=0
-    RF_MEAN=$(grep -cF '(rej_p + sw_p + ca_p + ab_p + rf_p) / 5 AS risk' "$f") || { RF_MEAN_RC=$?; RF_MEAN="0"; }
-    assert_eq "$(basename "$f"): quality risk is the mean of five EB rates" "1" "$RF_MEAN"
+    RF_MEAN=$(grep -cF '(urej_p + srej_p + sw_p + ca_p + ab_p + rf_p) / 6 AS risk' "$f") || { RF_MEAN_RC=$?; RF_MEAN="0"; }
+    assert_eq "$(basename "$f"): quality risk is the mean of six EB rates" "1" "$RF_MEAN"
     RF_SE_RC=0
     RF_SE=$(grep -cF 'rf_p * (1 - rf_p) / (sessions_n + k_rf + 1)' "$f") || { RF_SE_RC=$?; RF_SE="0"; }
     assert_eq "$(basename "$f"): risk CI carries the refusal variance over all sessions" "1" "$RF_SE"
@@ -408,6 +420,12 @@ done
 RF_COL_RC=0
 RF_COL=$(grep -cF 'AS "Provider refusal rate (95% CI)"' "$P50_SQL") || { RF_COL_RC=$?; RF_COL="0"; }
 assert_eq "p50 exposes the provider refusal rate column" "1" "$RF_COL"
+SPLIT_COL_RC=0
+SPLIT_COL=$(grep -cF 'AS "User pushback rate (95% CI)"' "$P50_SQL") || { SPLIT_COL_RC=$?; SPLIT_COL="0"; }
+assert_eq "p50 exposes the user pushback rate column" "1" "$SPLIT_COL"
+SYS_COL_RC=0
+SYS_COL=$(grep -cF 'AS "System pushback rate (95% CI)"' "$P50_SQL") || { SYS_COL_RC=$?; SYS_COL="0"; }
+assert_eq "p50 exposes the system pushback rate column" "1" "$SYS_COL"
 RF_BACKFILL_RC=0
 RF_BACKFILL=$(grep -cF "ContentFilterError" "$REPO_ROOT/res/scripts/backfill/provider-refused.sh") || { RF_BACKFILL_RC=$?; RF_BACKFILL="0"; }
 assert_eq "backfill sources refusals from opencode ContentFilterError" "true" "$(if [ "$RF_BACKFILL" -ge 1 ]; then printf 'true'; else printf 'false'; fi)"

@@ -7,8 +7,9 @@
 -- after this session-model's last request (the retention label).
 INSERT INTO {{ DB }}.session_model_facts_shadow
     (session_id, model, key_id, first_ts, last_ts, turns, followup_turns,
-     rej_turns, friction, streams, cancels, aborts, transitions, switch_away,
-     arrivals, migrated_turns, censored, returned, refused, build_version)
+     rej_turns, user_rej_turns, system_rej_turns, friction, streams, cancels,
+     aborts, transitions, switch_away, arrivals, migrated_turns, censored,
+     returned, refused, build_version)
 WITH seq AS (
     SELECT
         session_id,
@@ -47,6 +48,8 @@ sm AS (
         countIf(s.prev_model != '' AND s.prev_model != s.model) AS arrivals,
         countIf(g.is_followup = 1) AS followup_turns,
         countIf(g.is_followup = 1 AND g.signal_count > 0) AS rej_turns,
+        countIf(g.is_followup = 1 AND g.user_signal_count > 0) AS user_rej_turns,
+        countIf(g.is_followup = 1 AND g.system_rejections > 0) AS system_rej_turns,
         sum(g.guard_blocks + g.user_rejections + g.rule_denials) AS friction,
         countIf(u.is_stream = 1) AS streams,
         countIf(u.aborted = 1) AS cancels,
@@ -79,6 +82,8 @@ SELECT
     sm.turns AS turns,
     sm.followup_turns AS followup_turns,
     sm.rej_turns AS rej_turns,
+    sm.user_rej_turns AS user_rej_turns,
+    sm.system_rej_turns AS system_rej_turns,
     sm.friction AS friction,
     sm.streams AS streams,
     sm.cancels AS cancels,
@@ -111,6 +116,8 @@ GROUP BY
     sm.turns,
     sm.followup_turns,
     sm.rej_turns,
+    sm.user_rej_turns,
+    sm.system_rej_turns,
     sm.friction,
     sm.streams,
     sm.cancels,

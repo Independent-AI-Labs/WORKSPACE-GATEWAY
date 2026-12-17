@@ -1,7 +1,7 @@
--- Quality-risk bargauge (p40). Same math as p47/p50: mean of the five
--- empirical-Bayes shrunk quality rates, MoM fleet prior from
--- session_model_facts, lower is better. Ranked models only (>= 100 turns
--- ); unranked small samples live in the p50 table.
+-- Quality-risk bargauge (p40). Mean of the six empirical-Bayes shrunk
+-- quality rates (user pushback, system pushback, switched, cancels, aborts,
+-- refusals), MoM fleet prior from session_model_facts, lower is better.
+-- Ranked models only (>= 100 turns); unranked small samples live in p50.
 WITH s AS (
     SELECT *
     FROM llm_gateway.session_model_facts
@@ -17,6 +17,8 @@ ma AS (
         sum(returned) AS ret_n,
         sum(followup_turns) AS fu_n,
         sum(rej_turns) AS rej_n,
+        sum(user_rej_turns) AS urej_n,
+        sum(system_rej_turns) AS srej_n,
         sum(transitions) AS tr_n,
         sum(switch_away) AS sw_n,
         sum(streams) AS st_n,
@@ -29,9 +31,12 @@ ma AS (
 ),
 p0 AS (
     SELECT
-        sum(rej_n) / nullIf(sumIf(fu_n, fu_n > 0), 0) AS mu_rej,
-        sumIf(fu_n, fu_n > 0) AS n_rej,
-        countIf(fu_n > 0) AS m_rej,
+        sum(urej_n) / nullIf(sumIf(fu_n, fu_n > 0), 0) AS mu_urej,
+        sumIf(fu_n, fu_n > 0) AS n_urej,
+        countIf(fu_n > 0) AS m_urej,
+        sum(srej_n) / nullIf(sumIf(fu_n, fu_n > 0), 0) AS mu_srej,
+        sumIf(fu_n, fu_n > 0) AS n_srej,
+        countIf(fu_n > 0) AS m_srej,
         sum(sw_n) / nullIf(sumIf(tr_n, tr_n > 0), 0) AS mu_sw,
         sumIf(tr_n, tr_n > 0) AS n_sw,
         countIf(tr_n > 0) AS m_sw,
@@ -46,9 +51,12 @@ p0 AS (
 ),
 p1 AS (
     SELECT
-        any(mu_rej) AS mu_rej,
-        any(n_rej) AS n_rej,
-        any(m_rej) AS m_rej,
+        any(mu_urej) AS mu_urej,
+        any(n_urej) AS n_urej,
+        any(m_urej) AS m_urej,
+        any(mu_srej) AS mu_srej,
+        any(n_srej) AS n_srej,
+        any(m_srej) AS m_srej,
         any(mu_sw) AS mu_sw,
         any(n_sw) AS n_sw,
         any(m_sw) AS m_sw,
@@ -59,7 +67,8 @@ p1 AS (
         any(mu_rf) AS mu_rf,
         any(n_rf) AS n_rf,
         any(m_rf) AS m_rf,
-        sumIf(fu_n * pow(rej_n / fu_n - p0.mu_rej, 2), fu_n > 0) / nullIf(any(p0.n_rej), 0) AS v_rej,
+        sumIf(fu_n * pow(urej_n / fu_n - p0.mu_urej, 2), fu_n > 0) / nullIf(any(p0.n_urej), 0) AS v_urej,
+        sumIf(fu_n * pow(srej_n / fu_n - p0.mu_srej, 2), fu_n > 0) / nullIf(any(p0.n_srej), 0) AS v_srej,
         sumIf(tr_n * pow(sw_n / tr_n - p0.mu_sw, 2), tr_n > 0) / nullIf(any(p0.n_sw), 0) AS v_sw,
         sumIf(st_n * pow(ca_n / st_n - p0.mu_ca, 2), st_n > 0) / nullIf(any(p0.n_st), 0) AS v_ca,
         sumIf(st_n * pow(ab_n / st_n - p0.mu_ab, 2), st_n > 0) / nullIf(any(p0.n_st), 0) AS v_ab,
@@ -69,8 +78,10 @@ p1 AS (
 ),
 pr AS (
     SELECT
-        mu_rej,
-        ifNull(greatest(mu_rej * (1 - mu_rej) / nullIf(greatest(v_rej - mu_rej * (1 - mu_rej) * m_rej / nullIf(n_rej, 0), 1e-6), 0) - 1, 0), 1e6) AS k_rej,
+        mu_urej,
+        ifNull(greatest(mu_urej * (1 - mu_urej) / nullIf(greatest(v_urej - mu_urej * (1 - mu_urej) * m_urej / nullIf(n_urej, 0), 1e-6), 0) - 1, 0), 1e6) AS k_urej,
+        mu_srej,
+        ifNull(greatest(mu_srej * (1 - mu_srej) / nullIf(greatest(v_srej - mu_srej * (1 - mu_srej) * m_srej / nullIf(n_srej, 0), 1e-6), 0) - 1, 0), 1e6) AS k_srej,
         mu_sw,
         ifNull(greatest(mu_sw * (1 - mu_sw) / nullIf(greatest(v_sw - mu_sw * (1 - mu_sw) * m_sw / nullIf(n_sw, 0), 1e-6), 0) - 1, 0), 1e6) AS k_sw,
         mu_ca,
@@ -84,12 +95,14 @@ pr AS (
 q AS (
     SELECT
         ma.*,
-        pr.k_rej,
+        pr.k_urej,
+        pr.k_srej,
         pr.k_sw,
         pr.k_ca,
         pr.k_ab,
         pr.k_rf,
-        ifNull((rej_n + k_rej * mu_rej) / nullIf(fu_n + k_rej, 0), mu_rej) AS rej_p,
+        ifNull((urej_n + k_urej * mu_urej) / nullIf(fu_n + k_urej, 0), mu_urej) AS urej_p,
+        ifNull((srej_n + k_srej * mu_srej) / nullIf(fu_n + k_srej, 0), mu_srej) AS srej_p,
         ifNull((sw_n + k_sw * mu_sw) / nullIf(tr_n + k_sw, 0), mu_sw) AS sw_p,
         ifNull((ca_n + k_ca * mu_ca) / nullIf(st_n + k_ca, 0), mu_ca) AS ca_p,
         ifNull((ab_n + k_ab * mu_ab) / nullIf(st_n + k_ab, 0), mu_ab) AS ab_p,
@@ -100,14 +113,15 @@ q AS (
 qb AS (
     SELECT
         *,
-        (rej_p + sw_p + ca_p + ab_p + rf_p) / 5 AS risk,
+        (urej_p + srej_p + sw_p + ca_p + ab_p + rf_p) / 6 AS risk,
         sqrt(
-            rej_p * (1 - rej_p) / (fu_n + k_rej + 1)
+            urej_p * (1 - urej_p) / (fu_n + k_urej + 1)
+            + srej_p * (1 - srej_p) / (fu_n + k_srej + 1)
             + sw_p * (1 - sw_p) / (tr_n + k_sw + 1)
             + ca_p * (1 - ca_p) / (st_n + k_ca + 1)
             + ab_p * (1 - ab_p) / (st_n + k_ab + 1)
             + rf_p * (1 - rf_p) / (sessions_n + k_rf + 1)
-        ) / 5 AS se
+        ) / 6 AS se
     FROM q
 )
 SELECT
