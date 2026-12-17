@@ -60,10 +60,10 @@ const auth = 'Basic ' + Buffer.from('admin:' + pw).toString('base64');
         rates: pop.querySelectorAll('.tl-pop-rate').length
       };
     }, i);
-    const ok = r.inside && r.adjacent && r.shown && r.rates === 5 && r.rateColor !== r.ctxColor;
+    const ok = r.inside && r.adjacent && r.shown && r.rates === 6 && r.rateColor !== r.ctxColor;
     if (ok) {
       pass++;
-      console.log(`[PASS] p51 hover ${r.name}: popover unclipped, adjacent to its chip, 5 colored rate rows`);
+      console.log(`[PASS] p51 hover ${r.name}: popover unclipped, adjacent to its chip, 6 colored rate rows`);
     } else {
       fail++;
       console.log(`[FAIL] p51 hover ${r.name}: ${JSON.stringify(r)}`);
