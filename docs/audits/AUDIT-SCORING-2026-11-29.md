@@ -559,3 +559,12 @@ transition, not every participant.
   badge). Tests: sqlfluff p51, test_dashboard_experience 124/124,
   test_clickhouse_sql 114/114, ops_health 51/51, sql_render, no_inline_sql,
   Grafana panel + tier-list hover 9/9.
+- 2026-12-19: p51 400 on all-key/6-month view. The rewrite moved fleet mean
+  price into the prc window; for ranked models without a priced usage_log row
+  (deepseek-v4-flash-free, minicpm5-1b-q8_0.gguf) LEFT JOIN left prc.mprice
+  at 0, nulling nrisk/nse and failing the non-nullable array CAST (CH 349).
+  Restored the prior risk-based value with ifNull(..., qc.risk/se) in
+  rankbase and graded, so unpriced models behave as before (ratio 1 to fleet
+  mean). Verified byte-identical old/new output on unknown 6mo nprice 0/1
+  (~3.3s -> ~0.9s), all-key 6mo executes (~1.3s), added an unpriced-model
+  regression to test_dashboard_experience.

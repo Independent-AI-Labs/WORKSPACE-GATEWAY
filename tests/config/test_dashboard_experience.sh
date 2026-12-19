@@ -274,6 +274,24 @@ TIER_BAD=$(awk -F'\t' '$4>0 { n++; r[n]=$2+0; t[n]=$4+0 } END { bad=0; for(i=1;i
 assert_eq "$LABEL: live tiers are monotonic in risk (no inversion regression)" "0" "$TIER_BAD"
 rm -f "$P50_ROWS"
 
+# Regression: unpriced ranked models (e.g. free/local) must keep risk as the
+# price-normalised value instead of nulling the ranking arrays (all-key 6mo).
+P51_GF_TMP="$(mktemp)"
+P51_GF_OUT="$(mktemp)"
+jq -r --argjson p 51 '[.panels[]|select(.id==$p)][0].targets[0].rawSql' "$F" > "$P51_GF_TMP"
+sed -i -e "s/\${api_key:singlequote}/'unknown'/g" -e "s/\${include_local}/yes/g" -e "s/\${nprice:singlequote}/'0'/g" -e "s/\$__timeFilter(last_ts)/last_ts >= now() - INTERVAL 6 MONTH/g" -e "s/\$__timeFilter(timestamp)/timestamp >= now() - INTERVAL 6 MONTH/g" "$P51_GF_TMP"
+P51_GF_RC=0
+ch_exec_file "$P51_GF_TMP" 120 > "$P51_GF_OUT" || P51_GF_RC=$?
+assert_eq "$LABEL: p51 executes with unpriced ranked models (all-key 6mo)" "0" "$P51_GF_RC"
+if grep -qF 'Deepseek-v4-flash-free' "$P51_GF_OUT"; then
+    echo "[PASS] $LABEL: p51 keeps unpriced ranked models in the tier list"
+    pass=$((pass+1))
+else
+    echo "[FAIL] $LABEL: p51 dropped unpriced ranked models"
+    fail=$((fail+1))
+fi
+rm -f "$P51_GF_TMP" "$P51_GF_OUT"
+
 # Cross-dashboard invariant: shared api_key + model templating identical
 check_templating_sync
 
