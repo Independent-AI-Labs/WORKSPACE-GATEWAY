@@ -538,3 +538,8 @@ transition, not every participant.
   predicate assertion + live pairwise invariant over the p50 rows; intro and panel
   description restate the rule.
   make test 8/8.
+- 2026-12-19: Big Pickle icon trimmed. The embedded raster held a 36x49 mark in
+  a 96x96 canvas plus faint edge alpha noise, leaving wide empty padding in the
+  tier-list chip and treemap tile. Cropped black/white provider SVGs and the
+  treemap copy to 38x51 (1px antialias margin), replaced the panel-style PNG
+  data URIs, re-rendered the dashboard, and rebuilt the treemap module.
