@@ -543,3 +543,19 @@ transition, not every participant.
   tier-list chip and treemap tile. Cropped black/white provider SVGs and the
   treemap copy to 38x51 (1px antialias margin), replaced the panel-style PNG
   data URIs, re-rendered the dashboard, and rebuilt the treemap module.
+- 2026-12-19: p51 tier-list query rewrite (same output, fewer repeated scans).
+  Root cause was nested CTE expansion: pairp/npair/ntt/t2 and graded repeated
+  the session stats, EB math, ranking, and usage_log price scans (EXPLAIN
+  ~2.97s; about 8x the 197k-row usage_log window). Replaced raw and
+  price-normalised self-joins with one rankbase/rankarr array pass
+  (arrayMap/arraySum preserving posterior dominance and window tiers),
+  moved the fleet mean price into a prc window (no pm cross join), and
+  replaced large model/provider multiIf maps with transform(). Live
+  system.query_log on key 5faaa9c617d17e51, 90d: duration 3044-3095ms ->
+  755-880ms warm; read_rows 1.58M -> 522k; read_bytes 68.1MiB -> 25.2MB;
+  memory 541MB -> 164MB. Output checked against pre-change p51 for nprice
+  0/1 and include_local yes/no: tiers, risk values, ordering and popover
+  match (only a pre-existing half-cent float rounding flip on one price
+  badge). Tests: sqlfluff p51, test_dashboard_experience 124/124,
+  test_clickhouse_sql 114/114, ops_health 51/51, sql_render, no_inline_sql,
+  Grafana panel + tier-list hover 9/9.
