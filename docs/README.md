@@ -123,6 +123,13 @@ OpenCode source checkout or relying on a global developer installation.
 | [`audits/AUDIT-PROVISIONING-2026-11-29.md`](audits/AUDIT-PROVISIONING-2026-11-29.md) | Storage, volumes, ClickHouse config, systemd units, backups, image pinning |
 | [`audits/AUDIT-SCORING-2026-11-29.md`](audits/AUDIT-SCORING-2026-11-29.md) | Model Experience scoring audit and the quality-risk tier-list remediation |
 | [`audits/AUDIT-GATEWAY-FULL-2026-11-29.md`](audits/AUDIT-GATEWAY-FULL-2026-11-29.md) | Full-session audit; authoritative status for the 2026-11-29 items |
+| [`audits/AUDIT-SECURITY-ARCHITECTURE-2026-12-11.md`](audits/AUDIT-SECURITY-ARCHITECTURE-2026-12-11.md) | Security architecture audit (SEC-*/OPS-* findings) |
+| [`audits/REMEDIATION-PLAN-2026-12-11.md`](audits/REMEDIATION-PLAN-2026-12-11.md) | Remediation plan for the 2026-12-11 security audit |
+| [`audits/AUDIT-GATEWAY-ROUTES-TRUST-BOUNDARIES-2026-11.md`](audits/AUDIT-GATEWAY-ROUTES-TRUST-BOUNDARIES-2026-11.md) | Relays, provider-sync, admin allowlist, Grafana auth proxy (moved from WORKSPACE-VM 2026-12-20) |
+| [`audits/AUDIT-GATEWAY-AUTH-VIRTUAL-KEYS-2026-11.md`](audits/AUDIT-GATEWAY-AUTH-VIRTUAL-KEYS-2026-11.md) | Passthrough bearers, key-cache revocation lag, shared tokens (moved from WORKSPACE-VM 2026-12-20) |
+| [`audits/AUDIT-GATEWAY-PLUGIN-PIPELINE-2026-11.md`](audits/AUDIT-GATEWAY-PLUGIN-PIPELINE-2026-11.md) | Identity-header spoofing, unverified JWT claims, device start (moved from WORKSPACE-VM 2026-12-20) |
+| [`audits/AUDIT-GATEWAY-SCRIPTS-SECRETS-2026-11.md`](audits/AUDIT-GATEWAY-SCRIPTS-SECRETS-2026-11.md) | Key scripts, OpenBao token use, env files (moved from WORKSPACE-VM 2026-12-20) |
+| [`audits/AUDIT-GATEWAY-SQL-DATA-STORES-2026-11.md`](audits/AUDIT-GATEWAY-SQL-DATA-STORES-2026-11.md) | ClickHouse insert, in-memory budgets, OpenBao custody (moved from WORKSPACE-VM 2026-12-20) |
 
 ### testplans/
 
