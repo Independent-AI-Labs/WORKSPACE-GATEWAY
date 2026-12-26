@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$PWD"
+while [[ "$ROOT" != "/" && ! -f "$ROOT/pyproject.toml" ]]; do
+    ROOT="$(dirname "$ROOT")"
+done
+if [[ -f "${ROOT}/res/opencode2-plugin/package.json" ]]; then
+    :
+elif [[ -f "${ROOT}/projects/WORKSPACE-GATEWAY/res/opencode2-plugin/package.json" ]]; then
+    ROOT="${ROOT}/projects/WORKSPACE-GATEWAY"
+fi
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+ACTION="${1:-install}"
+OC2_HOME="${OC2_HOME:-${HOME}/.opencode2}"
+STATE_DIR="${OC2_HOME}/state/plugins/gateway-auth"
+PLUGIN_DIR="${OC2_HOME}/config/opencode/plugins/gateway-auth"
+SOURCE="${ROOT}/res/opencode2-plugin"
+case "$ACTION" in
+    install)
+        if ! output="$(cd "$SOURCE" && npm install --ignore-scripts)"; then
+            printf '%s\n' "$output" >&2
+            echo "gateway-auth: dependency install failed" >&2
+            exit 1
+        fi
+        if ! output="$(cd "$SOURCE" && npm run build)"; then
+            printf '%s\n' "$output" >&2
+            echo "gateway-auth: build failed" >&2
+            exit 1
+        fi
+        mkdir -p "${STATE_DIR}/releases" "$(dirname "$PLUGIN_DIR")"
+        release_id="$(cksum "${SOURCE}/package.json" "${SOURCE}"/dist/*.js | cksum | cut -d ' ' -f 1)"
+        release="${STATE_DIR}/releases/${release_id}"
+        mkdir -p "$release"
+        cp -R "${SOURCE}/dist" "${release}/dist"
+        cp "${SOURCE}/package.json" "${release}/package.json"
+        cp "${SOURCE}/index.js" "${release}/index.js"
+        ln -sfn "releases/${release_id}" "${STATE_DIR}/current"
+        ln -sfn "$release" "$PLUGIN_DIR"
+        echo "installed oc2 gateway auth release: ${release_id}"
+        ;;
+    verify)
+        [[ -L "${STATE_DIR}/current" ]] || { echo "verify: no active gateway auth release" >&2; exit 1; }
+        release="$(readlink -f "${STATE_DIR}/current")"
+        [[ -f "${release}/dist/index.js" ]] || { echo "verify: missing gateway auth bundle" >&2; exit 1; }
+        [[ -L "$PLUGIN_DIR" ]] || { echo "verify: missing gateway auth plugin link" >&2; exit 1; }
+        echo "verified oc2 gateway auth release: ${release}"
+        ;;
+    status)
+        if [[ -L "${STATE_DIR}/current" ]]; then
+            echo "active release: $(readlink -f "${STATE_DIR}/current")"
+        else
+            echo "active release: none"
+        fi
+        ;;
+    uninstall)
+        node "${ROOT}/res/scripts/access/oc2-provider-config.mjs" --remove-plugin --oc2-home "$OC2_HOME"
+        if [[ -L "$PLUGIN_DIR" ]]; then rm -f "$PLUGIN_DIR"; fi
+        rm -rf "$STATE_DIR"
+        echo "uninstalled oc2 gateway auth"
+        ;;
+    *) echo "usage: $0 {install|verify|status|uninstall}" >&2; exit 2 ;;
+esac

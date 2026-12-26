@@ -195,6 +195,69 @@ pricing:
     return dir
 end
 
+local function make_oc2_providers_dir()
+    local dir = os.tmpname() .. "_providers"
+    os.execute("mkdir -p " .. dir)
+
+    local f = io.open(dir .. "/mixed.yaml", "w")
+    f:write([[
+id: workspace-gw-oc2-mixed
+name: "OC2 Mixed Methods"
+npm: "@ai-sdk/anthropic"
+route: "/mixed"
+auth:
+  type: passthrough
+  methods:
+    - id: alias-browser
+      flow: authorization_code
+      route: /alias/auth
+    - id: claude-oauth
+      flow: client_oauth
+      label: Claude
+    - id: bad-engine
+      flow: client_oauth
+      engine: unknown
+    - id: bad-missing-route
+      flow: device_authorization
+    - id: with-grok
+      flow: client_oauth
+      engine: grok
+      label: Grok
+model_source:
+  type: models_dev_provider
+  provider: anthropic
+pricing:
+  source:
+    type: models_dev
+    provider: anthropic
+]])
+    f:close()
+
+    f = io.open(dir .. "/claude-only.yaml", "w")
+    f:write([[
+id: workspace-gw-oc2-claude
+name: "OC2 Claude Only"
+npm: "@ai-sdk/anthropic"
+route: "/claude"
+auth:
+  type: passthrough
+  methods:
+    - id: anthropic-plan-client-oauth
+      flow: client_oauth
+      label: "Claude Pro/Max"
+model_source:
+  type: models_dev_provider
+  provider: anthropic
+pricing:
+  source:
+    type: models_dev
+    provider: anthropic
+]])
+    f:close()
+
+    return dir
+end
+
 --Tests ------------------------------------------------------------------------------
 local function schema_tests()
     local ok, err = provider_sync.check_schema({})
@@ -504,12 +567,78 @@ local function filter_tests()
     cleanup_dir(dir)
 end
 
+local function oc2_metadata_tests()
+    local dir = make_oc2_providers_dir()
+    local conf = {
+        providers_dir = dir,
+        models_dev_url = "http://models.dev/api.json",
+        ttl_seconds = 3600,
+        stale_seconds = 86400,
+        sync_timeout = 10000,
+        warmup_on_init = false,
+    }
+    cache = {}
+    local ok, err = provider_sync.sync(conf)
+    check(ok ~= nil, "oc2[0] sync succeeds: " .. tostring(err or "ok"))
+
+    local function call_access(uri)
+        last_response = nil
+        local ctx = { var = { uri = uri } }
+        local access_ok, access_err = pcall(provider_sync.access, conf, ctx)
+        check(access_ok, "oc2 access[" .. uri .. "] no error: " .. tostring(access_err or "ok"))
+        return last_response
+    end
+
+    local resp = call_access("/gateway/providers/workspace-gw-oc2-mixed/opencode")
+    check(resp ~= nil, "oc2 mixed provider returned response")
+    if resp then
+        assert_eq(resp.status, 200, "oc2 mixed status")
+        local body = cjson.decode(resp.body)
+        if body then
+            assert_eq(body.auth_methods[1].id, "alias-browser", "oc2 alias-flow method kept first")
+            assert_eq(body.auth_methods[1].flow, "authorization_code_pkce", "oc2 authorization_code flow normalized")
+            assert_eq(body.auth_methods[1].label, "alias-browser", "oc2 label is the id when none is declared")
+            assert_eq(body.auth_methods[1].route, "/alias/auth", "oc2 gateway route retained")
+            assert_eq(body.auth_methods[2].id, "claude-oauth", "oc2 client_oauth method retained")
+            assert_eq(body.auth_methods[2].flow, "client_oauth", "oc2 client_oauth flow")
+            assert_eq(body.auth_methods[2].route, nil, "oc2 route-less method has no route")
+            assert_eq(body.auth_methods[2].engine, nil, "oc2 anthropic engine omitted")
+            assert_eq(body.auth_methods[3].id, "with-grok", "oc2 grok method retained")
+            assert_eq(body.auth_methods[3].engine, "grok", "oc2 grok engine retained")
+            assert_eq(#body.auth_methods, 3, "oc2 invalid methods dropped")
+            assert_eq(body.oc2.config_version, 2, "oc2 config_version")
+            assert_eq(body.oc2.plugin_id, "workspace-gateway-oc2-auth", "oc2 plugin_id")
+            assert_eq(body.oc2.plugin_entry.package, "workspace-gateway-oc2-auth", "oc2 plugin package")
+            assert_eq(body.oc2.plugin_entry.options.provider, "workspace-gw-oc2-mixed", "oc2 plugin provider option")
+            assert_eq(body.oc2.plugin_entry.options.gateway, "http://localhost:9080", "oc2 plugin gateway option")
+        end
+    end
+
+    resp = call_access("/gateway/providers/workspace-gw-oc2-claude/opencode")
+    check(resp ~= nil, "oc2 claude provider returned response")
+    if resp then
+        assert_eq(resp.status, 200, "oc2 claude status")
+        local body = cjson.decode(resp.body)
+        if body then
+            assert_eq(body.auth_methods[1].flow, "client_oauth", "oc2 claude flow")
+            assert_eq(body.auth_methods[1].label, "Claude Pro/Max", "oc2 claude label")
+            assert_eq(body.auth_methods[1].route, nil, "oc2 claude has no route")
+            assert_eq(body.auth_methods[1].engine, nil, "oc2 claude has no engine")
+            assert_eq(body.auth_route, nil, "oc2 claude auth_route nil")
+            assert_eq(body.oc2.plugin_entry.options.provider, "workspace-gw-oc2-claude", "oc2 claude plugin provider")
+        end
+    end
+
+    cleanup_dir(dir)
+end
+
 local function main()
     schema_tests()
     sync_and_enrich_tests()
     access_route_tests()
     filter_tests()
     cache_and_lock_tests()
+    oc2_metadata_tests()
 
     io.write(string.format("\n==== Provider sync tests: %d passed, %d failed ====\n", pass, fail))
     if fail > 0 then

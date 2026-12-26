@@ -1,0 +1,20 @@
+{
+  "name": "workspace-gateway-oc2-auth",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": { ".": "./dist/index.js" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "bash scripts/test.sh"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.12.2",
+    "typescript": "5.8.2"
+  }
+}

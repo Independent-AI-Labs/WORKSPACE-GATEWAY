@@ -66,6 +66,67 @@ local function get_gateway_base(ctx)
     return base
 end
 
+local function nonempty_string(value)
+    return type(value) == "string" and value ~= ""
+end
+
+local function normalize_auth_methods(provider)
+    local normalized = {}
+    for _, raw in ipairs(provider.auth.methods) do
+        local id = type(raw) == "table" and raw.id or nil
+        if not nonempty_string(id) then
+            core.log.warn("provider_sync: dropping auth method without id for provider ", provider.id or "?")
+        else
+            local flow = raw.flow
+            if flow == "authorization_code" then
+                flow = "authorization_code_pkce"
+            end
+            local valid_flow = flow == "device_authorization"
+                or flow == "authorization_code_pkce"
+                or flow == "client_oauth"
+            local route = nonempty_string(raw.route) and raw.route or nil
+            local valid = valid_flow
+            local reason = nil
+            if not valid then
+                reason = "unsupported flow " .. tostring(flow)
+            elseif flow ~= "client_oauth" and not route then
+                valid = false
+                reason = "missing route"
+            end
+            local engine = nil
+            if valid and nonempty_string(raw.engine) then
+                if flow ~= "client_oauth" then
+                    valid = false
+                    reason = "engine on non-client_oauth flow"
+                elseif raw.engine == "grok" then
+                    engine = raw.engine
+                else
+                    valid = false
+                    reason = "unsupported engine " .. raw.engine
+                end
+            end
+            if not valid then
+                core.log.warn("provider_sync: dropping auth method ", id,
+                    " for provider ", provider.id or "?", ": ", reason)
+            else
+                local method = {
+                    id = id,
+                    flow = flow,
+                    label = nonempty_string(raw.label) and raw.label or id,
+                }
+                if route then
+                    method.route = route
+                end
+                if engine then
+                    method.engine = engine
+                end
+                table.insert(normalized, method)
+            end
+        end
+    end
+    return normalized
+end
+
 local function build_opencode_block(provider, gateway_base)
     local base_url = gateway_base .. provider.route
     local options = {
@@ -92,17 +153,24 @@ local function build_opencode_block(provider, gateway_base)
 
     local auth_route = nil
     local auth_methods = nil
-    if provider.auth and provider.auth.methods and #provider.auth.methods > 0 then
+    local has_declared_methods = provider.auth
+        and type(provider.auth.methods) == "table"
+        and #provider.auth.methods > 0
+    if has_declared_methods then
         --Declared methods are authoritative and may be route-less: a
         --client_oauth flow runs entirely in the OpenCode client (no gateway
         --auth route), so auth_route is emitted only when a method declares one.
-        auth_methods = provider.auth.methods
-        auth_route = auth_methods[1].route
+        local normalized = normalize_auth_methods(provider)
+        if #normalized > 0 then
+            auth_methods = normalized
+            auth_route = auth_methods[1].route
+        end
     elseif provider.auth and provider.auth.type == "oauth" then
         auth_methods = {
             {
                 id = provider.id .. "-headless",
                 flow = "device_authorization",
+                label = provider.id .. "-headless",
                 route = provider.route .. "/auth",
             },
         }
@@ -121,6 +189,17 @@ local function build_opencode_block(provider, gateway_base)
         auth_route = auth_route,
         auth_methods = auth_methods,
         metadata = provider.metadata or {},
+        oc2 = {
+            config_version = 2,
+            plugin_id = "workspace-gateway-oc2-auth",
+            plugin_entry = {
+                package = "workspace-gateway-oc2-auth",
+                options = {
+                    provider = provider.id,
+                    gateway = gateway_base,
+                },
+            },
+        },
     }
 end
 

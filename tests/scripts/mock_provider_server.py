@@ -21,6 +21,17 @@ def log(msg):
         f.write(msg + "\n")
 
 
+def oc2(provider_id):
+    return {
+        "config_version": 2,
+        "plugin_id": "workspace-gateway-oc2-auth",
+        "plugin_entry": {
+            "package": "workspace-gateway-oc2-auth",
+            "options": {"provider": provider_id, "gateway": "http://gateway"},
+        },
+    }
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def _send_json(self, body, status=200):
         raw = json.dumps(body).encode()
@@ -55,6 +66,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if self.path.startswith("/gateway/providers/test-grok-client-oauth/opencode"):
             self._send_json({
+                "provider_id": "test-grok-client-oauth",
                 "provider": {
                     "name": "Test Grok Client OAuth",
                     "npm": "@ai-sdk/xai",
@@ -70,10 +82,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         "engine": "grok",
                     }
                 ],
+                "oc2": oc2("test-grok-client-oauth"),
             })
             return
         if self.path.startswith("/gateway/providers/test-client-oauth/opencode"):
             self._send_json({
+                "provider_id": "test-client-oauth",
                 "provider": {
                     "name": "Test Client OAuth",
                     "npm": "@ai-sdk/anthropic",
@@ -88,10 +102,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         "label": "Claude Pro/Max",
                     }
                 ],
+                "oc2": oc2("test-client-oauth"),
             })
             return
         if self.path.startswith("/gateway/providers/test-oauth/opencode"):
             self._send_json({
+                "provider_id": "test-oauth",
                 "provider": {
                     "name": "Test OAuth",
                     "npm": "test-oauth",
@@ -107,10 +123,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         "route": "/gateway/providers/test-oauth/auth",
                     }
                 ],
+                "oc2": oc2("test-oauth"),
             })
             return
         if self.path.startswith("/gateway/providers/test-browser-only/opencode"):
             self._send_json({
+                "provider_id": "test-browser-only",
                 "provider": {
                     "name": "Test Browser Only",
                     "npm": "test-browser-only",
@@ -126,10 +144,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         "route": "/test/auth",
                     }
                 ],
+                "oc2": oc2("test-browser-only"),
             })
             return
         if self.path.startswith("/gateway/providers/test-api-key/opencode"):
             self._send_json({
+                "provider_id": "test-api-key",
                 "provider": {
                     "name": "Test API Key",
                     "npm": "test-api-key",
@@ -137,6 +157,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "models": {"m1": {"name": "M1"}},
                 },
                 "auth_type": "api_key",
+                "oc2": oc2("test-api-key"),
             })
             return
         self._send_json({"error": "not found"}, 404)
@@ -145,6 +166,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self._capture_ua()
         body = self._read_body()
         log(f"  body={body.decode('utf-8', errors='replace')}")
+        if self.path == "/gateway/providers/sync":
+            self._send_json({"ok": True, "status": "sync already in progress"}, status=202)
+            return
         if self.path.startswith("/gateway/providers/test-oauth/auth/device"):
             if self.path.endswith("/poll"):
                 self._send_json({"access_token": "test-access-token"})
