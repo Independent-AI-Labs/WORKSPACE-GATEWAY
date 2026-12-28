@@ -154,13 +154,18 @@ gw-crunch-usefulness: ## Run the rejection-language cruncher now (DAYS=N window,
 	$(LOAD_ENV) \
 	$(SCRIPT_BASH) res/scripts/telemetry/crunch-usefulness.sh $(if $(DAYS),--days $(DAYS)) $(if $(REBUILD),--rebuild) $(if $(SINCE),--since '$(SINCE)')
 
-gw-backup: ## Run the ClickHouse nightly backup now (destination/retention from GW_BACKUP_DIR/GW_BACKUP_KEEP in .env)
+gw-backup: ## Run the ClickHouse nightly backup now (copy, verify, rotate; settings from GW_BACKUP_* in .env)
 	$(LOAD_ENV) \
 	$(SCRIPT_BASH) res/scripts/lifecycle/gateway-ch-backup.sh
 
 gw-backup-status: ## Show the ClickHouse backup destination, filesystem, retention, and archives
 	$(LOAD_ENV) \
 	$(SCRIPT_BASH) res/scripts/lifecycle/gateway-backup-status.sh
+
+.PHONY: gw-backup-restore-test
+gw-backup-restore-test: ## Restore one ws-backup archive into a throwaway ClickHouse and check it (NAME=gw-YYYY-MM-DD, default newest)
+	$(LOAD_ENV) \
+	$(SCRIPT_BASH) res/scripts/lifecycle/gateway-backup-restore-test.sh $(NAME)
 
 gw-fix-model-attribution: ## Repair model identity across request_log/usage_log/billing_ledger (idempotent; dry-run unless APPLY=1)
 	$(LOAD_ENV) \

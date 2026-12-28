@@ -1,0 +1,81 @@
+# Provisioned unified-alert rule (REQ-SECURITY-HARDENING FR-4.3).
+# Fires when the ClickHouse volume has under 20% free. storage-growth.yaml only
+# counts live table parts, so it cannot see local backup archives filling the
+# volume.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: gateway-storage-free
+    folder: Gateway Ops
+    interval: 1h
+    rules:
+      - uid: gw-storage-free
+        title: ClickHouse volume below 20% free
+        condition: C
+        for: 1h
+        noDataState: NoData
+        execErrState: Error
+        annotations:
+          summary: "The ClickHouse volume has less than 20% free. Run make gw-backup-status and check gateway-ch-backup.service for failed rotation (RUNBOOK-SECRETS)."
+          runbook_url: https://workspaceguardrails.com/grafana/d/gateway-ops-health
+        labels:
+          severity: warning
+          service: gateway
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: clickhouse
+            model:
+              datasource:
+                type: grafana-clickhouse-datasource
+                uid: clickhouse
+              queryType: table
+              format: table
+              rawSql: "{{sql:grafana/queries/alerts-storage-free.sql}}"
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              type: reduce
+              reducer: lastNotNull
+              interval: 1h
+              conditions:
+                - evaluator:
+                    params: []
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: []
+                  reducer:
+                    params: []
+                    type: last
+              settings:
+                mode: dropNN
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: B
+              type: threshold
+              conditions:
+                - evaluator:
+                    params:
+                      - 20
+                    type: lt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last

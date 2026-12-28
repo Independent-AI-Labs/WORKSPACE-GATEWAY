@@ -179,8 +179,9 @@ parts move to the `archive` volume and recompress `CODEC ZSTD(3)` (bodies at
 6 months, metadata at 12/18). Cost is controlled by compression and monitored
 by the ops-health growth panel + alert, not by deletion. Nightly backups are
 copied out to `/mnt/ws-backup/workspace-gateway` (`GW_BACKUP_DIR`), keeping the
-newest `GW_BACKUP_KEEP` archives (default 5). The container-local `backups`
-disk is the
+newest 7 daily, 4 weekly and 6 monthly archives (`GW_BACKUP_KEEP*`). Local
+archives are rotated to `GW_BACKUP_LOCAL_KEEP` (1) once their copy is verified.
+The container-local `backups` disk is the
 `BACKUP DATABASE ... TO Disk('backups', ...)` target (also used by
 `res/scripts/cost/recalc-costs.sh`); ClickHouse 24.8 gates the Disk engine behind
 `<backups><allowed_disk>backups</allowed_disk></backups>` in

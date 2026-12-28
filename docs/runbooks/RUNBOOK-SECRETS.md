@@ -94,16 +94,26 @@ re-provisioned on `gw-prod-redeploy` start.
 Nightly (systemd timer `gateway-ch-backup.timer`, unit in
 [`res/systemd/templates/`](../../res/systemd/templates/)): the
 `BACKUP DATABASE llm_gateway TO File('/backups/<date>')` statement, then the
-archive is copied straight out of the container to the configured destination
-and older archives are pruned.
+archive is copied straight out of the container to the configured destination,
+verified by file count and bytes, and older archives are pruned on both sides.
+Local archives are only removed after their copy is verified.
 
-Both variables are required (REQ-SECURITY-HARDENING FR-4.5/FR-4.6); the job
+All variables are required (REQ-SECURITY-HARDENING FR-4.5/FR-4.6); the job
 reads them from `.env` and carries no built-in path.
 
 | Env var (`.env`) | Example | Meaning |
 |------------------|---------|---------|
 | `GW_BACKUP_DIR` | `/mnt/ws-backup/workspace-gateway` | Backup destination root; MUST be on a mount separate from `/` (off the encrypted root). |
-| `GW_BACKUP_KEEP` | `5` | Max archives retained; newest kept, older `gw-*` pruned. |
+| `GW_BACKUP_KEEP` | `7` | Newest daily `gw-*` archives kept in `GW_BACKUP_DIR`. |
+| `GW_BACKUP_KEEP_WEEKLY` | `4` | Weekly archives kept (newest of each ISO week). |
+| `GW_BACKUP_KEEP_MONTHLY` | `6` | Monthly archives kept (newest of each month). |
+| `GW_BACKUP_LOCAL_KEEP` | `1` | Newest `gw-*` archives left on the ClickHouse volume. |
+
+`pre-recalc-*` archives (cost recalculation) are copied out by the next nightly
+run, removed from the ClickHouse volume, and never pruned from `GW_BACKUP_DIR`;
+delete those by hand. `res/scripts/lifecycle/gateway-backup-cleanup.sh` is the
+manual cleanup tool: it does NOT check for copies, so preview with `--dry-run`.
+The Grafana rule `gw-storage-free` alerts below 20% free on the volume.
 
 The job proves `GW_BACKUP_DIR` sits on a mount other than `/` and accepts
 writes, then exits non-zero (always logged, REQ-SECURITY-HARDENING NFR-1.4)
@@ -131,11 +141,13 @@ Make targets:
 | `make gw-backup-status` | Read-only: destination, filesystem, retention, archives on disk. |
 | `make gw-install-timers` | (Re)render + enable all maintenance timers, including `gateway-ch-backup.timer`. |
 
-Restore drill (quarterly, into a scratch volume):
+Restore drill (quarterly). It loads an archive into a throwaway container on
+ws-fast, compares the table list, checks checksums, then removes everything.
+The archive is mounted read-only and live ClickHouse is not touched:
 
 ```bash
-podman run --rm -v scratch-volume:/var/lib/clickhouse ... clickhouse-server
-# inside: RESTORE DATABASE llm_gateway FROM File('/backups/<date>')
+make gw-backup-restore-test                      # newest archive
+make gw-backup-restore-test NAME=gw-YYYY-MM-DD   # a specific one
 ```
 
 ## Verification

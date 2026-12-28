@@ -7,9 +7,13 @@ set -euo pipefail
 
 : "${GW_BACKUP_DIR:?GW_BACKUP_DIR not set (run via make gw-backup-status)}"
 : "${GW_BACKUP_KEEP:?GW_BACKUP_KEEP not set (run via make gw-backup-status)}"
+: "${GW_BACKUP_KEEP_WEEKLY:?GW_BACKUP_KEEP_WEEKLY not set (run via make gw-backup-status)}"
+: "${GW_BACKUP_KEEP_MONTHLY:?GW_BACKUP_KEEP_MONTHLY not set (run via make gw-backup-status)}"
+: "${GW_BACKUP_LOCAL_KEEP:?GW_BACKUP_LOCAL_KEEP not set (run via make gw-backup-status)}"
 
 echo "backup dir:  ${GW_BACKUP_DIR}"
-echo "retention:   keep newest ${GW_BACKUP_KEEP}"
+echo "retention:   ${GW_BACKUP_KEEP} daily, ${GW_BACKUP_KEEP_WEEKLY} weekly, ${GW_BACKUP_KEEP_MONTHLY} monthly; pre-recalc-* kept"
+echo "local keep:  ${GW_BACKUP_LOCAL_KEEP} on the ClickHouse volume"
 
 if [ ! -d "$GW_BACKUP_DIR" ]; then
     echo "state:       absent (no backups yet)"
@@ -25,7 +29,7 @@ if [ -z "$DEST_SRC" ] || [ "$DEST_SRC" = "$ROOT_SRC" ]; then
 fi
 
 shopt -s nullglob
-ARCHIVES=( "$GW_BACKUP_DIR"/gw-*/ )
+ARCHIVES=( "$GW_BACKUP_DIR"/gw-*/ "$GW_BACKUP_DIR"/pre-recalc-*/ )
 shopt -u nullglob
 echo "archives:    ${#ARCHIVES[@]}"
 if [ "${#ARCHIVES[@]}" -eq 0 ]; then

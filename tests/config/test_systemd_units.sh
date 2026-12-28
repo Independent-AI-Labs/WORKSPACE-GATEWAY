@@ -82,6 +82,12 @@ assert_eq "gateway-ch-backup.sh requires GW_BACKUP_DIR" "true" \
     "$(has_in 'GW_BACKUP_DIR:?GW_BACKUP_DIR not set' "$BACKUP_SH")"
 assert_eq "gateway-ch-backup.sh requires GW_BACKUP_KEEP" "true" \
     "$(has_in 'GW_BACKUP_KEEP:?GW_BACKUP_KEEP not set' "$BACKUP_SH")"
+for key in GW_BACKUP_KEEP_WEEKLY GW_BACKUP_KEEP_MONTHLY GW_BACKUP_LOCAL_KEEP; do
+    assert_eq "gateway-ch-backup.sh requires $key" "true" \
+        "$(has_in "$key:?$key not set" "$BACKUP_SH")"
+    assert_eq ".env.example declares $key" "1" \
+        "$(count_in "^$key=" "$REPO_ROOT/.env.example")"
+done
 assert_eq "gateway-ch-backup.sh has no built-in destination path" "0" \
     "$(count_in 'GW_BACKUP_DIR:-' "$BACKUP_SH")"
 assert_eq "gateway-ch-backup.sh has no built-in retention count" "0" \

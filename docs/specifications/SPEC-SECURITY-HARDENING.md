@@ -228,9 +228,16 @@ healthchecks (ping/health endpoints  -  unauthenticated by design).
 then `podman cp` straight out of the container to the destination named by the
 required `GW_BACKUP_DIR` setting. The job resolves that one destination, proves
 it sits on a mount other than `/` and accepts writes, and exits non-zero
-without writing when either check fails (FR-4.5/FR-4.6). Retention is
-count-based: the newest `GW_BACKUP_KEEP` archives are kept and older `gw-*`
-directories pruned.
+without writing when either check fails (FR-4.5/FR-4.6). Copies land
+under `.partial-<name>` and are renamed once file count and bytes match.
+`GW_BACKUP_DIR` keeps the newest `GW_BACKUP_KEEP` daily archives plus the newest
+archive of each of `GW_BACKUP_KEEP_WEEKLY` ISO weeks and
+`GW_BACKUP_KEEP_MONTHLY` months. The ClickHouse volume keeps
+`GW_BACKUP_LOCAL_KEEP`; older local archives and `pre-recalc-*` are copied out,
+verified, then removed. `pre-recalc-*` copies are never pruned. The job refuses
+to start a backup when free space is under 120% of the newest archive.
+Selection logic: `res/scripts/lib-backup-retention.sh`; tests:
+`tests/config/test_backup_rotation.sh`.
 
 Ops entry points: `make gw-backup` (run now), `make gw-backup-status`
 (read-only destination/retention/archive report,

@@ -67,6 +67,14 @@ else
     ko "backup-freshness alert rendered with expanded rawSql"
 fi
 
+# Low-free-space alert (FR-4.3).
+SF_ALERT="$REN_PROV/alerting/storage-free.yaml"
+if [ -f "$SF_ALERT" ] && ! grep -q '{{sql:' "$SF_ALERT" && grep -q 'rawSql:.*system.disks' "$SF_ALERT"; then
+    ok "storage-free alert rendered with expanded rawSql"
+else
+    ko "storage-free alert rendered with expanded rawSql"
+fi
+
 # Drift: regenerate into a temp dir and compare byte-for-byte.
 if uv run python "$RENDERER" --check 1>&2; then
     ok "committed rendered tree matches a fresh render"
